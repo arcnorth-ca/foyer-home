@@ -2,7 +2,7 @@
 
 A calm wall panel for **Home Assistant**, in the style of [Foyer TV](https://github.com/arcnorth-ca/Foyer):
 the same scenery with the big clock tucked behind the mountains, the same frosted glass, the same
-Plus Jakarta Sans. Made for a 10" Android tablet on the wall.
+Plus Jakarta Sans. Made for a 10" Android tablet.
 
 ![The clock](docs/screenshots/clock.png)
 ![Main Floor](docs/screenshots/main-floor.png)
