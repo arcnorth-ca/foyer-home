@@ -145,7 +145,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         builder: (context, _) {
           final house = ha.house();
           final floor = _pick(house);
-          return Listener(
+          return Scaffold(
+            backgroundColor: Colors.black,
+            resizeToAvoidBottomInset: false,
+            body: Listener(
             behavior: HitTestBehavior.translucent,
             onPointerDown: (_) {
               if (!_dimmed) _touched();
@@ -215,6 +218,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ),
             ]),
+            ),
           );
         },
       );
@@ -404,7 +408,15 @@ class _DockFloor extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(18, 14, 16, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Icon(f.floor.level == 0 ? Icons.home_outlined : Icons.stairs_outlined, color: kSoft, size: 22),
+              Icon(
+                switch (f.floor.level) {
+                  null || 0 => Icons.home_outlined,
+                  > 0 => Icons.arrow_upward_rounded,
+                  _ => Icons.arrow_downward_rounded,
+                },
+                color: kSoft,
+                size: 22,
+              ),
               const Spacer(),
               if (on > 0) ...[
                 const Icon(Icons.lightbulb, color: kWarm, size: 18),

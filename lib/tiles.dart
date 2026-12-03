@@ -9,7 +9,7 @@ import 'ha.dart';
 
 String deg(double t) => t % 1 == 0 ? t.toStringAsFixed(0) : t.toStringAsFixed(1);
 
-const double kLightH = 104, kClimateH = 124, kSmallH = 70, kGap = 10, kMinTile = 150;
+const double kLightH = 120, kClimateH = 136, kSmallH = 80, kGap = 10, kMinTile = 150;
 
 /// How many small tiles fit across a room card this wide (at least two).
 int perRowFor(double w) => max(2, ((w + kGap) / (kMinTile + kGap)).floor());
