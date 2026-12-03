@@ -550,13 +550,14 @@ class _RoomGrid extends StatelessWidget {
           );
         }
         final cols = (c.maxWidth / _minCol).floor().clamp(1, 12).toInt();
-        Widget card(Room r, List<Item> items, int perRow) =>
-            _RoomCard(room: r, items: items, perRow: perRow, ha: ha);
+        Widget card(Room r, List<Item> items) => _RoomCard(room: r, items: items, ha: ha);
+        final unit = (c.maxWidth - _gap * (cols - 1)) / cols;
+        double inner(int span) => unit * span + _gap * (span - 1) - 28; // a card's width inside its padding
 
         if (rooms.length <= cols) {
           // every room gets its own column; the extra columns go to the tallest rooms
           final span = List<int>.filled(rooms.length, 1);
-          double height(int i) => tilesHeight(rooms[i].$2, span[i] * 2);
+          double height(int i) => tilesHeight(rooms[i].$2, perRowFor(inner(span[i])));
           for (var extra = cols - rooms.length; extra > 0; extra--) {
             var best = 0;
             for (var i = 1; i < rooms.length; i++) {
@@ -564,14 +565,14 @@ class _RoomGrid extends StatelessWidget {
               if (hi > hb + 1 || ((hi - hb).abs() <= 1 && span[i] < span[best])) best = i;
             }
             // a room that's already short enough doesn't need more width
-            if (span[best] >= 3 || tilesHeight(rooms[best].$2, (span[best] + 1) * 2) >= height(best) - 1) break;
+            if (span[best] >= 3 || tilesHeight(rooms[best].$2, perRowFor(inner(span[best] + 1))) >= height(best) - 1) break;
             span[best]++;
           }
           return SingleChildScrollView(
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               for (var i = 0; i < rooms.length; i++) ...[
                 if (i > 0) const SizedBox(width: _gap),
-                Expanded(flex: span[i], child: card(rooms[i].$1, rooms[i].$2, span[i] * 2)),
+                Expanded(flex: span[i], child: card(rooms[i].$1, rooms[i].$2)),
               ],
             ]),
           );
@@ -585,8 +586,8 @@ class _RoomGrid extends StatelessWidget {
           for (var i = 1; i < cols; i++) {
             if (heights[i] < heights[best]) best = i;
           }
-          heights[best] += _cardChrome + tilesHeight(items, 2) + _gap;
-          lists[best].add(Padding(padding: const EdgeInsets.only(bottom: _gap), child: card(room, items, 2)));
+          heights[best] += _cardChrome + tilesHeight(items, perRowFor(inner(1))) + _gap;
+          lists[best].add(Padding(padding: const EdgeInsets.only(bottom: _gap), child: card(room, items)));
         }
         return SingleChildScrollView(
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -617,10 +618,9 @@ IconData roomIcon(String name) {
 }
 
 class _RoomCard extends StatelessWidget {
-  const _RoomCard({required this.room, required this.items, required this.perRow, required this.ha});
+  const _RoomCard({required this.room, required this.items, required this.ha});
   final Room room;
   final List<Item> items;
-  final int perRow;
   final HaClient ha;
 
   @override
@@ -652,7 +652,7 @@ class _RoomCard extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 10),
-        RoomTiles(items: items, ha: ha, room: room.area.name, perRow: perRow),
+        RoomTiles(items: items, ha: ha, room: room.area.name),
       ]),
     );
   }

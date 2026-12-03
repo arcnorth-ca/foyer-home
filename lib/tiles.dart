@@ -9,7 +9,10 @@ import 'ha.dart';
 
 String deg(double t) => t % 1 == 0 ? t.toStringAsFixed(0) : t.toStringAsFixed(1);
 
-const double kLightH = 104, kClimateH = 124, kSmallH = 70, kGap = 10;
+const double kLightH = 104, kClimateH = 124, kSmallH = 70, kGap = 10, kMinTile = 150;
+
+/// How many small tiles fit across a room card this wide (at least two).
+int perRowFor(double w) => max(2, ((w + kGap) / (kMinTile + kGap)).floor());
 
 /// How tall a room's tiles are, [perRow] small tiles to a row (a thermostat takes two).
 double tilesHeight(List<Item> items, int perRow) {
@@ -30,19 +33,21 @@ double tilesHeight(List<Item> items, int perRow) {
   return h;
 }
 
-/// The tiles of one room, [perRow] small tiles to a row (thermostats take two places).
+/// The tiles of one room: as many small tiles to a row as fit (a thermostat takes two places,
+/// and a room with just one thing gets one wide tile).
 class RoomTiles extends StatelessWidget {
-  const RoomTiles({super.key, required this.items, required this.ha, required this.room, this.perRow = 2});
+  const RoomTiles({super.key, required this.items, required this.ha, required this.room});
   final List<Item> items;
   final HaClient ha;
   final String room;
-  final int perRow;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final w = c.maxWidth;
+        final perRow = perRowFor(w);
         final unit = (w - kGap * (perRow - 1)) / perRow;
         double width(Kind k) {
+          if (items.length == 1) return w;
           final slots = k == Kind.climate ? min(2, perRow) : 1;
           return unit * slots + kGap * (slots - 1);
         }
@@ -148,7 +153,7 @@ class _LightTileState extends State<LightTile> {
                   child: ColoredBox(color: color.withAlpha(dim ? 64 : 40)),
                 ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   _Dot(icon: lit ? Icons.lightbulb : Icons.lightbulb_outline, on: lit, color: color),
                   const Spacer(),
