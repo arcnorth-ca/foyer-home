@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.1.0
+## 1.0.1
+
+**Added**
+- A lock badge on the clock screen: green and shut when locked, red and open when unlocked
+  (amber while it's moving), with the lock's battery underneath. Tap it to lock or unlock;
+  it asks first. With more than one lock, each gets a badge with its name.
+
+## 1.0
 
 **Added**
 - The clock: Foyer TV's scenery and big clock, a greeting with Home Assistant's weather, the

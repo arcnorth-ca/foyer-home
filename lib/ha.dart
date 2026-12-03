@@ -463,7 +463,8 @@ class HaClient extends ChangeNotifier {
         states.remove(id);
       }
       // only redraw for the things the panel shows (sensors change all the time)
-      if (kindOf(id) != null || id.startsWith('weather.') || id == 'sun.sun') _bump();
+      final battery = ns is Map && (ns['attributes'] as Map?)?['device_class'] == 'battery';
+      if (kindOf(id) != null || id.startsWith('weather.') || id == 'sun.sun' || battery) _bump();
     } else if (type is String && type.endsWith('_registry_updated')) {
       _regTimer?.cancel();
       _regTimer = Timer(const Duration(seconds: 2), _reloadRegistries);
@@ -483,6 +484,7 @@ class HaClient extends ChangeNotifier {
     required List<Area> areas,
     required Map<String, String> entityArea,
     required List<Ent> ents,
+    Map<String, String> entityDevice = const {},
   }) {
     this.floors
       ..clear()
@@ -492,7 +494,11 @@ class HaClient extends ChangeNotifier {
       ..addAll({for (final a in areas) a.id: a});
     _reg
       ..clear()
-      ..addAll({for (final e in entityArea.entries) e.key: RegEntry(areaId: e.value)});
+      ..addAll({for (final e in entityArea.entries) e.key: RegEntry(areaId: e.value)})
+      ..addAll({
+        for (final e in entityDevice.entries)
+          e.key: RegEntry(areaId: entityArea[e.key], deviceId: e.value),
+      });
     states
       ..clear()
       ..addAll({for (final e in ents) e.id: e});
@@ -501,6 +507,36 @@ class HaClient extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------- what the panel shows
+
+  /// Every lock that isn't hidden, whether or not it has a room (for the badge on the clock).
+  List<Ent> get locks {
+    final out = [
+      for (final e in states.values)
+        if (e.domain == 'lock' &&
+            !prefs.hidden.contains(e.id) &&
+            (!_autoHidden(e.id, _reg[e.id]) || prefs.shown.contains(e.id)))
+          e
+    ];
+    out.sort((a, b) => a.friendly.toLowerCase().compareTo(b.friendly.toLowerCase()));
+    return out;
+  }
+
+  /// A lock's battery in percent: the battery sensor on the same device (August and Yale add
+  /// one), or the lock's own battery_level; null if neither is known.
+  int? batteryOf(Ent e) {
+    final dev = _reg[e.id]?.deviceId;
+    if (dev != null) {
+      for (final r in _reg.entries) {
+        if (r.value.deviceId != dev || !r.key.startsWith('sensor.')) continue;
+        final s = states[r.key];
+        if (s == null || s.attrs['device_class'] != 'battery') continue;
+        final v = num.tryParse(s.state);
+        if (v != null) return v.round();
+      }
+    }
+    final b = e.attrs['battery_level'];
+    return b is num ? b.round() : null;
+  }
 
   Ent? get weather {
     for (final e in states.values) {

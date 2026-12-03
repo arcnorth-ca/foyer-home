@@ -9,6 +9,8 @@ const kWarm = Color(0xFFFFC46B); // a light that's on
 const kHeat = Color(0xFFFF8A5B); // a thermostat that's heating
 const kPlug = Color(0xFF7EE2B8); // a plug that's on
 const kCool = Color(0xFF8AB4FF); // locks, links
+const kLocked = Color(0xFF4ADE80); // a lock that's locked
+const kUnlocked = Color(0xFFFF5C5C); // a lock that's unlocked (or jammed)
 const kSoft = Color(0xB3FFFFFF); // secondary white text
 const kFaint = Color(0x80FFFFFF);
 

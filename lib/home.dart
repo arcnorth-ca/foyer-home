@@ -359,6 +359,17 @@ class _Clockface extends StatelessWidget {
               RoundButton(icon: Icons.nightlight_round, onTap: onSleep),
             ]),
           ),
+          if (ha.locks.isNotEmpty)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (final (i, l) in ha.locks.take(3).indexed) ...[
+                  if (i > 0) const SizedBox(height: 12),
+                  LockBadge(lock: l, ha: ha, named: ha.locks.length > 1),
+                ],
+              ]),
+            ),
           if (house.isNotEmpty)
             Positioned(
               left: 96,
@@ -383,6 +394,74 @@ class _Clockface extends StatelessWidget {
               ),
             ),
         ]),
+      ),
+    );
+  }
+}
+
+/// The lock on the clock screen: green and shut when locked, red and open when unlocked,
+/// with its battery underneath. Tap to lock or unlock (it asks first).
+class LockBadge extends StatelessWidget {
+  const LockBadge({super.key, required this.lock, required this.ha, this.named = false});
+  final Ent lock;
+  final HaClient ha;
+  final bool named;
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color c, IconData icon, String word) = switch (lock.state) {
+      'locked' => (kLocked, Icons.lock_rounded, 'Locked'),
+      'unlocked' || 'open' => (kUnlocked, Icons.lock_open_rounded, 'Unlocked'),
+      'locking' => (kWarm, Icons.lock_clock, 'Locking'),
+      'unlocking' || 'opening' => (kWarm, Icons.lock_clock, 'Unlocking'),
+      'jammed' => (kUnlocked, Icons.warning_amber_rounded, 'Jammed'),
+      _ => (kFaint, Icons.lock_outline, 'Unavailable'),
+    };
+    final bat = ha.batteryOf(lock);
+    final low = bat != null && bat < 20;
+    final name = ha.prefs.names[lock.id] ?? lock.friendly;
+    return Press(
+      onTap: lock.unavailable
+          ? null
+          : () async {
+              final locked = lock.locked;
+              final ok = await confirm(context, locked ? 'Unlock $name?' : 'Lock $name?', locked ? 'Unlock' : 'Lock');
+              if (ok) ha.setLock(lock, !locked);
+            },
+      child: SizedBox(
+        width: 92,
+        child: Glass(
+          radius: 26,
+          blur: true,
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 11),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: c.withAlpha(56),
+                border: Border.all(color: c.withAlpha(200), width: 2),
+              ),
+              child: Icon(icon, color: c, size: 28, semanticLabel: '$name: $word'),
+            ),
+            const SizedBox(height: 7),
+            if (bat != null)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(low ? Icons.battery_alert : Icons.battery_std, size: 16, color: low ? kUnlocked : kSoft),
+                const SizedBox(width: 2),
+                Text('$bat%', style: ts(15, weight: FontWeight.w700, color: low ? kUnlocked : Colors.white)),
+              ])
+            else
+              Text(word, style: ts(13, color: kSoft)),
+            if (named)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12, color: kSoft)),
+              ),
+          ]),
+        ),
       ),
     );
   }

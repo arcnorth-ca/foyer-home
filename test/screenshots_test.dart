@@ -50,7 +50,7 @@ Ent _light(String id, String name, {int? pct, List<int>? rgb}) => Ent(id, pct ==
 
 Ent _switch(String id, String name, bool on) => Ent(id, on ? 'on' : 'off', {'friendly_name': name});
 
-HaClient _house(Prefs prefs) {
+HaClient _house(Prefs prefs, {bool locked = true, int battery = 87}) {
   final ha = HaClient(prefs);
   final ents = <Ent, String>{
     _climate('climate.main_bathroom_main_toilet', 'Main Bathroom Main Toilet', 21, 22, heat: true): 'main_bathroom',
@@ -102,8 +102,16 @@ HaClient _house(Prefs prefs) {
       Area('server_room', 'Server Room', 'sub_basement'),
     ],
     entityArea: {for (final e in ents.entries) e.key.id: e.value},
+    // the Yale lock and its battery sensor, on the same device (as the August integration adds them)
+    entityDevice: const {'lock.front_door': 'yale', 'sensor.front_door_battery': 'yale'},
     ents: [
       ...ents.keys,
+      Ent('lock.front_door', locked ? 'locked' : 'unlocked', {'friendly_name': 'Front Door'}),
+      Ent('sensor.front_door_battery', '$battery', {
+        'friendly_name': 'Front Door Battery',
+        'device_class': 'battery',
+        'unit_of_measurement': '%',
+      }),
       Ent('weather.forecast_home', 'cloudy', {'temperature': -4, 'temperature_unit': '°C'}),
     ],
   );
@@ -182,7 +190,8 @@ void main() {
 
   testWidgets('night clock', (t) async {
     final p = _prefs('badlands');
-    await _shot(t, 'clock-night', HomeScreen(prefs: p, ha: _house(p)));
+    // unlocked, with a low battery, to show the red badge
+    await _shot(t, 'clock-night', HomeScreen(prefs: p, ha: _house(p, locked: false, battery: 15)));
   });
 
   testWidgets('settings', (t) async {
