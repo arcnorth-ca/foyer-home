@@ -3,10 +3,21 @@ name: Foyer Home
 # On every push: makes the Android project around this code, checks it, draws the
 # screenshots (docs/screenshots, from test/screenshots_test.dart) and builds FoyerHome.apk.
 # Both come out as downloads on the run's page (Actions > the run > Artifacts).
-# The test APK is signed with Flutter's debug key; release signing comes later.
+# Publishing a release on GitHub also builds it and attaches FoyerHome.apk to the release
+# (version name from the release's tag: v1.0 -> 1.0). For a release made before this was
+# added: Actions > Foyer Home > Run workflow, and type its tag.
+# The APK is signed with Flutter's debug key for now; release signing comes later.
 on:
   push:
+    branches: ['**']
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Attach the APK to this release tag (e.g. v1.0). Leave empty to just build.
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -77,8 +88,11 @@ jobs:
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:screenshots
 
       - name: Build the APK
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.release }}
         run: |
-          NAME="$(cat VERSION)"
+          if [ -n "$TAG" ]; then NAME="${TAG#v}"; else NAME="$(cat VERSION)"; fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
           # build numbers go up every minute: 30,000,000 + minutes since 2026-01-01 (as Foyer TV)
           BUILD="$(( 30000000 + ( $(date +%s) - 1767225600 ) / 60 ))"
           cd build_android
@@ -89,3 +103,9 @@ jobs:
         with:
           name: FoyerHome-apk
           path: FoyerHome.apk
+
+      - name: Attach the APK to the release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" FoyerHome.apk --clobber --repo "$GITHUB_REPOSITORY"

@@ -45,6 +45,7 @@ Flutter with no packages (like Foyer TV): Home Assistant over its WebSocket API 
 method channel to `MainActivity.kt` for settings, battery, brightness and the home-app screen.
 Every push to GitHub makes the Android project, checks the code, draws the screenshots
 (`test/screenshots_test.dart`) and builds `FoyerHome.apk`; both are downloads on the run's page.
+Publishing a release on GitHub builds it too and attaches `FoyerHome.apk` to the release (the tag `v1.2` makes version 1.2).
 
 | File | What's in it |
 | --- | --- |
