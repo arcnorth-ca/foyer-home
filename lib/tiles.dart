@@ -6,7 +6,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'glass.dart';
 import 'ha.dart';
-import 'store.dart';
 
 String deg(double t) => t % 1 == 0 ? t.toStringAsFixed(0) : t.toStringAsFixed(1);
 
