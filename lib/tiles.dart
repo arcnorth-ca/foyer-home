@@ -14,12 +14,20 @@ const double kLightH = 120, kClimateH = 136, kSmallH = 80, kGap = 10, kMinTile =
 /// How many small tiles fit across a room card this wide (at least two).
 int perRowFor(double w) => max(2, ((w + kGap) / (kMinTile + kGap)).floor());
 
-/// How tall a room's tiles are, [perRow] small tiles to a row (a thermostat takes two).
+/// How many places a thermostat takes: two, or the whole row when two thermostats wouldn't
+/// fit side by side (so they stack neatly instead of leaving a gap).
+int climateSlots(List<Item> items, int perRow) {
+  if (perRow < 4 && items.where((i) => i.kind == Kind.climate).length > 1) return perRow;
+  return min(2, perRow);
+}
+
+/// How tall a room's tiles are, [perRow] small tiles to a row.
 double tilesHeight(List<Item> items, int perRow) {
   var h = 0.0, rowH = 0.0;
   var used = 0;
+  final cs = climateSlots(items, perRow);
   for (final i in items) {
-    final slots = i.kind == Kind.climate ? min(2, perRow) : 1;
+    final slots = i.kind == Kind.climate ? cs : 1;
     final th = switch (i.kind) { Kind.climate => kClimateH, Kind.light => kLightH, _ => kSmallH };
     if (used + slots > perRow) {
       h += rowH + kGap;
@@ -46,9 +54,10 @@ class RoomTiles extends StatelessWidget {
         final w = c.maxWidth;
         final perRow = perRowFor(w);
         final unit = (w - kGap * (perRow - 1)) / perRow;
+        final cs = climateSlots(items, perRow);
         double width(Kind k) {
           if (items.length == 1) return w;
-          final slots = k == Kind.climate ? min(2, perRow) : 1;
+          final slots = k == Kind.climate ? cs : 1;
           return unit * slots + kGap * (slots - 1);
         }
 

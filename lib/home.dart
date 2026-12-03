@@ -624,7 +624,7 @@ IconData roomIcon(String name) {
   if (n.contains('garage')) return Icons.garage_outlined;
   if (n.contains('tv') || n.contains('theatre') || n.contains('theater')) return Icons.tv;
   if (n.contains('water heater') || n.contains('utility') || n.contains('mechanical')) return Icons.water_drop_outlined;
-  if (n.contains('basement')) return Icons.stairs_outlined;
+  if (n.contains('basement')) return Icons.weekend_outlined;
   if (n.contains('bed') || n.contains('nursery') || n.endsWith(' room')) return Icons.bed_outlined;
   return Icons.meeting_room_outlined;
 }
