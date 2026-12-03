@@ -1,0 +1,4 @@
+# Errors fail the GitHub build; warnings and hints are listed but don't stop it.
+analyzer:
+  language:
+    strict-casts: false

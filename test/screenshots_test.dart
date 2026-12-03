@@ -1,0 +1,202 @@
+// Draws the real screens with sample data shaped like Matthew's house and saves them as
+// PNGs in docs/screenshots (2000 x 1200, the tablet's own size). GitHub runs this on
+// every push, so the pictures always match the code.
+//
+//   flutter test test/screenshots_test.dart
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:foyer_home/ha.dart';
+import 'package:foyer_home/home.dart';
+import 'package:foyer_home/main.dart' show foyerTheme;
+import 'package:foyer_home/settings.dart';
+import 'package:foyer_home/setup.dart';
+import 'package:foyer_home/store.dart';
+
+Future<void> _fonts() async {
+  final jakarta = FontLoader('PlusJakartaSans');
+  for (final w in ['ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+    jakarta.addFont(rootBundle.load('fonts/PlusJakartaSans-$w.ttf'));
+  }
+  await jakarta.load();
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '';
+  final icons = File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  if (icons.existsSync()) {
+    final bytes = icons.readAsBytesSync();
+    final loader = FontLoader('MaterialIcons')..addFont(Future.value(ByteData.view(bytes.buffer)));
+    await loader.load();
+  }
+}
+
+Ent _climate(String id, String name, double now, double target, {bool heat = false}) => Ent(id, 'heat', {
+      'friendly_name': name,
+      'current_temperature': now,
+      'temperature': target,
+      'hvac_action': heat ? 'heating' : 'idle',
+      'min_temp': 5,
+      'max_temp': 30,
+      'target_temp_step': 0.5,
+    });
+
+Ent _light(String id, String name, {int? pct, List<int>? rgb}) => Ent(id, pct == null ? 'off' : 'on', {
+      'friendly_name': name,
+      'supported_color_modes': rgb == null ? ['brightness'] : ['hs'],
+      if (pct != null) 'brightness': (pct * 255 / 100).round(),
+      if (rgb != null) 'rgb_color': rgb,
+    });
+
+Ent _switch(String id, String name, bool on) => Ent(id, on ? 'on' : 'off', {'friendly_name': name});
+
+HaClient _house(Prefs prefs) {
+  final ha = HaClient(prefs);
+  final ents = <Ent, String>{
+    _climate('climate.main_bathroom_main_toilet', 'Main Bathroom Main Toilet', 21, 22, heat: true): 'main_bathroom',
+    _climate('climate.master_bedroom_master_bedroom', 'Master Bedroom', 19.5, 20, heat: true): 'master_bedroom',
+    _light('light.master_bedroom_master_bedroom', 'Master Bedroom'): 'master_bedroom',
+    _climate('climate.tiff_room_tiff_room', 'Tiff Room', 20, 20): 'tiff_room',
+    _light('light.tiff_room_tiff_room', 'Tiff Room', pct: 40): 'tiff_room',
+    _climate('climate.office_office', 'Office', 18.5, 19, heat: true): 'office',
+    _climate('climate.living_room_living_room', 'Living Room', 20.5, 21, heat: true): 'living_room',
+    _light('light.living_room_living_room', 'Living Room', pct: 70): 'living_room',
+    _switch('switch.living_room_tree', 'Living Room Tree', true): 'living_room',
+    _switch('switch.living_room_village', 'Living Room Village', true): 'living_room',
+    _switch('switch.fireplace_outlet_1', 'Fireplace 1', false): 'living_room',
+    _switch('switch.fireplace_outlet_2', 'Fireplace 2', false): 'living_room',
+    _switch('switch.piano_outlet_1', 'Piano 1', false): 'living_room',
+    _switch('switch.piano_outlet_2', 'Piano 2', false): 'living_room',
+    _switch('switch.dual_smart_plug_outlet_1', 'Smart Plug 1', false): 'living_room',
+    _switch('switch.dual_smart_plug_outlet_2', 'Smart Plug 2', false): 'living_room',
+    _light('light.kitchen_kitchen', 'Kitchen', pct: 100): 'kitchen',
+    _climate('climate.bathroom_matt_toilet', 'Bathroom Matt Toilet', 20, 20): 'bathroom',
+    _climate('climate.basement_tv_room', 'Basement TV Room', 19, 19): 'basement',
+    _climate('climate.basement_training_room', 'Basement Training Room', 17.5, 18, heat: true): 'basement',
+    _climate('climate.matt_bedroom_matt_room', 'Matt Bedroom Matt Room', 19, 20, heat: true): 'matt_bedroom',
+    _light('light.matt_bedroom_bedroom_light', 'Matt Bedroom Bedroom Light', pct: 60, rgb: [140, 90, 255]): 'matt_bedroom',
+    _light('light.matt_bedroom_bedroom_light_segment_1', 'Segment 1', pct: 60): 'matt_bedroom',
+    _switch('switch.matt_bedroom_bedroom_light_music_mode', 'Music mode', false): 'matt_bedroom',
+    _climate('climate.junk_room_junk_room', 'Junk Room', 18, 18): 'server_room',
+    _light('light.junk_room_desk_bulb', 'Junk Room Desk Bulb'): 'server_room',
+    _switch('switch.water_heater_water_heater', 'Water Heater', true): 'water_heater',
+  };
+  ha.debugLoad(
+    floors: [
+      Floor('up_stairs', 'Up Stairs', 1),
+      Floor('main_floor', 'Main Floor', 0),
+      Floor('basement', 'Basement', -1),
+      Floor('sub_basement', 'Sub Basement', -2),
+    ],
+    areas: [
+      Area('master_bedroom', 'Master Bedroom', 'up_stairs'),
+      Area('tiff_room', 'Tiff Room', 'up_stairs'),
+      Area('office', 'Office', 'up_stairs'),
+      Area('main_bathroom', 'Main Bathroom', 'up_stairs'),
+      Area('living_room', 'Living Room', 'main_floor'),
+      Area('kitchen', 'Kitchen', 'main_floor'),
+      Area('basement', 'Basement', 'basement'),
+      Area('bathroom', 'Bathroom', 'basement'),
+      Area('matt_bedroom', 'Matt Bedroom', 'sub_basement'),
+      Area('water_heater', 'Water Heater', 'sub_basement'),
+      Area('server_room', 'Server Room', 'sub_basement'),
+    ],
+    entityArea: {for (final e in ents.entries) e.key.id: e.value},
+    ents: [
+      ...ents.keys,
+      Ent('weather.forecast_home', 'cloudy', {'temperature': -4, 'temperature_unit': '°C'}),
+    ],
+  );
+  return ha;
+}
+
+Prefs _prefs(String scene) => Prefs()
+  ..url = 'http://192.168.2.20:8123'
+  ..token = 'sample'
+  ..scene = scene
+  ..nightDim = false
+  ..reportBattery = false
+  ..loaded = true;
+
+final _key = GlobalKey();
+
+Future<void> _shot(WidgetTester tester, String name, Widget screen) async {
+  tester.view.physicalSize = const Size(2000, 1200);
+  tester.view.devicePixelRatio = 1.5;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(RepaintBoundary(
+    key: _key,
+    child: MaterialApp(debugShowCheckedModeBanner: false, theme: foyerTheme(), home: screen),
+  ));
+  // load the scenery photos for real (outside the test's pretend clock)
+  await tester.runAsync(() async {
+    for (final e in find.byType(Image).evaluate()) {
+      await precacheImage((e.widget as Image).image, e);
+    }
+  });
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(_key));
+  final png = await tester.runAsync(() async {
+    final img = await boundary.toImage(pixelRatio: 1.5);
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  });
+  File('docs/screenshots/$name.png')
+    ..createSync(recursive: true)
+    ..writeAsBytesSync(png!);
+  await tester.pumpWidget(const SizedBox()); // closes the screen and its timers
+}
+
+void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await _fonts();
+  });
+
+  testWidgets('clock', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'clock', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
+  testWidgets('main floor', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'main-floor', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'main_floor'));
+  });
+
+  testWidgets('up stairs', (t) async {
+    final p = _prefs('matterhorn');
+    await _shot(t, 'up-stairs', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'up_stairs'));
+  });
+
+  testWidgets('basement', (t) async {
+    final p = _prefs('mistforest');
+    await _shot(t, 'basement', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'basement'));
+  });
+
+  testWidgets('sub basement', (t) async {
+    final p = _prefs('starlake');
+    await _shot(t, 'sub-basement', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'sub_basement'));
+  });
+
+  testWidgets('night clock', (t) async {
+    final p = _prefs('badlands');
+    await _shot(t, 'clock-night', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
+  testWidgets('settings', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'settings', SettingsScreen(prefs: p, ha: _house(p)));
+  });
+
+  testWidgets('setup', (t) async {
+    final p = Prefs()..loaded = true;
+    await _shot(t, 'setup', SetupScreen(prefs: p, ha: HaClient(p)));
+  });
+
+  testWidgets('setup connect', (t) async {
+    final p = Prefs()..loaded = true;
+    await _shot(t, 'setup-connect', SetupScreen(prefs: p, ha: HaClient(p), step: 1));
+  });
+}

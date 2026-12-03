@@ -1,0 +1,79 @@
+package com.leclair.foyer_home
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Bundle
+import android.provider.Settings
+import android.view.WindowManager
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * Foyer Home's Android side: keeps the screen on, and answers the "foyer_home" channel
+ * (settings, battery level, screen brightness, version, home-app settings).
+ */
+class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // a wall panel never sleeps; Foyer Home dims itself at night instead
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "foyer_home").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "load" -> result.success(prefs().getString("json", null))
+                "save" -> {
+                    prefs().edit().putString("json", call.argument<String>("json")).apply()
+                    result.success(true)
+                }
+                "battery" -> {
+                    val i = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    val level = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                    val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+                    val status = i?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                    val pct = if (level >= 0 && scale > 0) level * 100 / scale else -1
+                    val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                        status == BatteryManager.BATTERY_STATUS_FULL
+                    result.success(mapOf("level" to pct, "charging" to charging))
+                }
+                "brightness" -> {
+                    val v = (call.argument<Double>("value") ?: -1.0).toFloat()
+                    val lp = window.attributes
+                    lp.screenBrightness =
+                        if (v < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else v.coerceIn(0.01f, 1f)
+                    window.attributes = lp
+                    result.success(true)
+                }
+                "version" -> {
+                    val name = try {
+                        packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+                    } catch (e: Exception) {
+                        ""
+                    }
+                    result.success(name)
+                }
+                "homeSettings" -> {
+                    val ok = try {
+                        startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        true
+                    } catch (e: Exception) {
+                        try {
+                            startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (e2: Exception) {
+                        }
+                        false
+                    }
+                    result.success(ok)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun prefs() = getSharedPreferences("foyer_home", Context.MODE_PRIVATE)
+}

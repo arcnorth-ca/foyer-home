@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0
+
+**Added**
+- The clock: Foyer TV's scenery and big clock, a greeting with Home Assistant's weather, the
+  temperature inside and lights on, and a glass dock with your floors.
+- The controls: a tab per floor, filters (All, Lights, Climate, Plugs, Locks), and a glass card
+  per room, shared out so each floor fits the screen.
+- Light tiles (tap, slide to dim, hold for colour), thermostat tiles (− / +), plug and lock tiles.
+- Hold any tile to rename it or hide it.
+- Back to the clock after a while untouched; dims itself at night; the moon button dims it now.
+- First-run setup (address and access token) and Settings in Foyer TV's layout.
+- Sends the tablet's battery to Home Assistant as `sensor.foyer_home_battery`.
+- Full screen, screen always on, and it can be the tablet's home app.

@@ -1,0 +1,6 @@
+build_android/
+build/
+.dart_tool/
+.idea/
+*.iml
+.DS_Store

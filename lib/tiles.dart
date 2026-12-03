@@ -1,0 +1,634 @@
+// The tiles inside a room card: lights (tap = on/off, slide = brightness), thermostats
+// (− / +), plugs and locks. Hold any tile for more: colour, rename, hide.
+import 'dart:async';
+import 'dart:math';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'glass.dart';
+import 'ha.dart';
+import 'store.dart';
+
+String deg(double t) => t % 1 == 0 ? t.toStringAsFixed(0) : t.toStringAsFixed(1);
+
+const double kLightH = 104, kClimateH = 124, kSmallH = 70, kGap = 10;
+
+/// How tall a room's tiles are, [perRow] small tiles to a row (a thermostat takes two).
+double tilesHeight(List<Item> items, int perRow) {
+  var h = 0.0, rowH = 0.0;
+  var used = 0;
+  for (final i in items) {
+    final slots = i.kind == Kind.climate ? min(2, perRow) : 1;
+    final th = switch (i.kind) { Kind.climate => kClimateH, Kind.light => kLightH, _ => kSmallH };
+    if (used + slots > perRow) {
+      h += rowH + kGap;
+      rowH = 0;
+      used = 0;
+    }
+    used += slots;
+    if (th > rowH) rowH = th;
+  }
+  if (used > 0) h += rowH;
+  return h;
+}
+
+/// The tiles of one room, [perRow] small tiles to a row (thermostats take two places).
+class RoomTiles extends StatelessWidget {
+  const RoomTiles({super.key, required this.items, required this.ha, required this.room, this.perRow = 2});
+  final List<Item> items;
+  final HaClient ha;
+  final String room;
+  final int perRow;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth;
+        final unit = (w - kGap * (perRow - 1)) / perRow;
+        double width(Kind k) {
+          final slots = k == Kind.climate ? min(2, perRow) : 1;
+          return unit * slots + kGap * (slots - 1);
+        }
+
+        return Wrap(spacing: kGap, runSpacing: kGap, children: [
+          for (final i in items)
+            SizedBox(
+              width: width(i.kind),
+              child: switch (i.kind) {
+                Kind.light => LightTile(item: i, ha: ha, room: room),
+                Kind.climate => ClimateTile(item: i, ha: ha, room: room),
+                Kind.plug => PlugTile(item: i, ha: ha, room: room),
+                Kind.lock => LockTile(item: i, ha: ha, room: room),
+              },
+            ),
+        ]);
+      });
+}
+
+BoxDecoration _tileBox(bool lit) => BoxDecoration(
+      borderRadius: BorderRadius.circular(22),
+      color: Colors.white.withAlpha(lit ? 34 : 20),
+      border: Border.all(color: Colors.white.withAlpha(lit ? 60 : 30)),
+    );
+
+class _Dot extends StatelessWidget {
+  const _Dot({required this.icon, required this.on, required this.color, this.size = 40});
+  final IconData icon;
+  final bool on;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: on ? color : Colors.white.withAlpha(26)),
+        child: Icon(icon, size: size * 0.52, color: on ? kInk : kSoft),
+      );
+}
+
+Color? _rgb(Ent e) {
+  final c = e.rgb;
+  if (c == null) return null;
+  return Color.fromARGB(255, c[0], c[1], c[2]);
+}
+
+// ------------------------------------------------------------------ lights
+
+class LightTile extends StatefulWidget {
+  const LightTile({super.key, required this.item, required this.ha, required this.room});
+  final Item item;
+  final HaClient ha;
+  final String room;
+  @override
+  State<LightTile> createState() => _LightTileState();
+}
+
+class _LightTileState extends State<LightTile> {
+  double? _drag; // 0-1 while sliding a finger across the tile
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.item.ent;
+    final dead = e.unavailable;
+    final color = _rgb(e) ?? kWarm;
+    final pct = _drag != null ? (_drag! * 100).round() : e.brightnessPct;
+    final lit = _drag != null ? pct > 0 : e.on;
+    final dim = e.dimmable && !dead;
+    return Opacity(
+      opacity: dead ? 0.45 : 1,
+      child: LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth;
+        double at(Offset p) => (p.dx / w).clamp(0.0, 1.0).toDouble();
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: dead ? null : () => widget.ha.toggle(e),
+          onLongPress: () => showTileSheet(context, widget.item, widget.ha, widget.room),
+          onHorizontalDragStart: dim ? (d) => setState(() => _drag = at(d.localPosition)) : null,
+          onHorizontalDragUpdate: dim ? (d) => setState(() => _drag = at(d.localPosition)) : null,
+          onHorizontalDragEnd: dim
+              ? (_) {
+                  final p = ((_drag ?? 0) * 100).round();
+                  setState(() => _drag = null);
+                  widget.ha.setBrightness(e, p < 3 ? 0 : p);
+                }
+              : null,
+          onHorizontalDragCancel: dim ? () => setState(() => _drag = null) : null,
+          child: Container(
+            height: kLightH,
+            decoration: _tileBox(lit),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(children: [
+              // the brightness, filling the tile from the left
+              if (lit)
+                AnimatedPositioned(
+                  duration: Duration(milliseconds: _drag != null ? 0 : 220),
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: w * (dim ? pct / 100 : 1),
+                  child: ColoredBox(color: color.withAlpha(dim ? 64 : 40)),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  _Dot(icon: lit ? Icons.lightbulb : Icons.lightbulb_outline, on: lit, color: color),
+                  const Spacer(),
+                  Text(widget.item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(16, weight: FontWeight.w600)),
+                  Text(dead ? 'Unavailable' : (lit ? (dim ? '$pct%' : 'On') : 'Off'), style: ts(14, color: kSoft)),
+                ]),
+              ),
+            ]),
+          ),
+        );
+      }),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ thermostats
+
+class ClimateTile extends StatefulWidget {
+  const ClimateTile({super.key, required this.item, required this.ha, required this.room});
+  final Item item;
+  final HaClient ha;
+  final String room;
+  @override
+  State<ClimateTile> createState() => _ClimateTileState();
+}
+
+class _ClimateTileState extends State<ClimateTile> {
+  double? _want; // what you've tapped to, before it's sent
+  Timer? _send;
+
+  @override
+  void dispose() {
+    // a change still waiting to go out (the panel went back to the clock) is sent now,
+    // quietly: no redraw while this tile is being taken down
+    if ((_send?.isActive ?? false) && _want != null) {
+      final e = widget.item.ent;
+      e.attrs['temperature'] = _want;
+      widget.ha.action('climate', 'set_temperature', entity: e.id, data: {'temperature': _want});
+    }
+    _send?.cancel();
+    super.dispose();
+  }
+
+  void _step(int dir) {
+    final e = widget.item.ent;
+    final st = e.step <= 0 ? 0.5 : e.step;
+    final base = _want ?? e.target ?? e.current ?? 20;
+    var v = ((base + dir * st) / st).round() * st;
+    v = v.clamp(e.minT, e.maxT).toDouble();
+    setState(() => _want = v);
+    _send?.cancel();
+    // wait until the taps stop, then send once
+    _send = Timer(const Duration(milliseconds: 900), () {
+      widget.ha.setTemp(e, v);
+      if (mounted) setState(() => _want = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.item.ent;
+    final dead = e.unavailable;
+    final now = e.current;
+    final target = _want ?? e.target;
+    final heat = !dead && e.heating;
+    final sub = dead
+        ? 'Unavailable'
+        : [
+            if (now != null) '${deg(now)}° now',
+            if (heat) 'Heating' else if (e.state == 'off') 'Off',
+          ].join(' · ');
+    return Opacity(
+      opacity: dead ? 0.45 : 1,
+      child: GestureDetector(
+        onLongPress: () => showTileSheet(context, widget.item, widget.ha, widget.room),
+        child: Container(
+          height: kClimateH,
+          decoration: _tileBox(heat),
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          child: Column(children: [
+            Row(children: [
+              _Dot(icon: Icons.local_fire_department_outlined, on: heat, color: kHeat),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(widget.item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(16, weight: FontWeight.w600)),
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, color: heat ? kHeat : kSoft)),
+                ]),
+              ),
+            ]),
+            const Spacer(),
+            Row(children: [
+              _StepButton(icon: Icons.remove_rounded, onTap: dead ? null : () => _step(-1)),
+              Expanded(
+                child: Text(target == null ? '—' : '${deg(target)}°',
+                    textAlign: TextAlign.center, style: ts(26, weight: FontWeight.w700, height: 1.0)),
+              ),
+              _StepButton(icon: Icons.add_rounded, onTap: dead ? null : () => _step(1)),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepButton extends StatelessWidget {
+  const _StepButton({required this.icon, this.onTap});
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+        onTap: onTap,
+        scale: 0.9,
+        child: Container(
+          width: 64,
+          height: 44,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: Colors.white.withAlpha(30),
+            border: Border.all(color: Colors.white.withAlpha(40)),
+          ),
+          child: Icon(icon, color: Colors.white, size: 26),
+        ),
+      );
+}
+
+// ------------------------------------------------------------------ plugs and locks
+
+IconData plugIcon(String name) {
+  final n = name.toLowerCase();
+  if (n.contains('tree')) return Icons.park_outlined;
+  if (n.contains('village')) return Icons.holiday_village_outlined;
+  if (n.contains('fireplace')) return Icons.fireplace_outlined;
+  if (n.contains('piano')) return Icons.piano;
+  if (n.contains('fan')) return Icons.air;
+  if (n.contains('tv')) return Icons.tv;
+  if (n.contains('lamp') || n.contains('light')) return Icons.lightbulb_outline;
+  return Icons.power_outlined;
+}
+
+class _SmallTile extends StatelessWidget {
+  const _SmallTile({
+    required this.icon,
+    required this.on,
+    required this.color,
+    required this.name,
+    required this.state,
+    required this.dead,
+    this.onTap,
+    this.onLongPress,
+  });
+  final IconData icon;
+  final bool on;
+  final Color color;
+  final String name;
+  final String state;
+  final bool dead;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+        opacity: dead ? 0.45 : 1,
+        child: Press(
+          onTap: dead ? null : onTap,
+          onLongPress: onLongPress,
+          child: Container(
+            height: kSmallH,
+            decoration: _tileBox(on),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(children: [
+              _Dot(icon: icon, on: on, color: color, size: 38),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, weight: FontWeight.w600)),
+                  Text(dead ? 'Unavailable' : state, style: ts(13, color: kSoft)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+class PlugTile extends StatelessWidget {
+  const PlugTile({super.key, required this.item, required this.ha, required this.room});
+  final Item item;
+  final HaClient ha;
+  final String room;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = item.ent;
+    return _SmallTile(
+      icon: plugIcon(item.name),
+      on: e.on,
+      color: kPlug,
+      name: item.name,
+      state: e.on ? 'On' : 'Off',
+      dead: e.unavailable,
+      onTap: () => ha.toggle(e),
+      onLongPress: () => showTileSheet(context, item, ha, room),
+    );
+  }
+}
+
+class LockTile extends StatelessWidget {
+  const LockTile({super.key, required this.item, required this.ha, required this.room});
+  final Item item;
+  final HaClient ha;
+  final String room;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = item.ent;
+    final locked = e.locked;
+    final busy = e.state == 'locking' || e.state == 'unlocking';
+    return _SmallTile(
+      icon: locked ? Icons.lock_outline : Icons.lock_open_outlined,
+      on: !locked,
+      color: kCool,
+      name: item.name,
+      state: busy ? (e.state == 'locking' ? 'Locking…' : 'Unlocking…') : (locked ? 'Locked' : 'Unlocked'),
+      dead: e.unavailable,
+      onTap: () async {
+        final ok = await confirm(context, locked ? 'Unlock ${item.name}?' : 'Lock ${item.name}?', locked ? 'Unlock' : 'Lock');
+        if (ok) ha.setLock(e, !locked);
+      },
+      onLongPress: () => showTileSheet(context, item, ha, room),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ dialogs
+
+/// A glass card in the middle of the screen, over the blurred panel.
+Future<T?> glassDialog<T>(BuildContext context, Widget Function(BuildContext) body, {double width = 560}) =>
+    showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: const Color(0x66000000),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, _, __) => BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Center(
+          child: Material(
+            type: MaterialType.transparency,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(30),
+                    color: const Color(0xE6161A2C),
+                    border: Border.all(color: const Color(0x33FFFFFF)),
+                  ),
+                  child: Padding(padding: const EdgeInsets.all(26), child: body(ctx)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      transitionBuilder: (ctx, a, _, child) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(a), child: child),
+      ),
+    );
+
+Future<bool> confirm(BuildContext context, String question, String yes) async {
+  final r = await glassDialog<bool>(
+    context,
+    (ctx) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(question, style: ts(24, weight: FontWeight.w700)),
+      const SizedBox(height: 22),
+      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        Pill(label: 'Cancel', onTap: () => Navigator.pop(ctx, false)),
+        const SizedBox(width: 12),
+        Pill(label: yes, picked: true, onTap: () => Navigator.pop(ctx, true)),
+      ]),
+    ]),
+    width: 520,
+  );
+  return r == true;
+}
+
+Future<String?> askText(BuildContext context, String title, String initial, {String hint = ''}) {
+  final ctl = TextEditingController(text: initial);
+  return glassDialog<String>(
+    context,
+    (ctx) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: ts(24, weight: FontWeight.w700)),
+      const SizedBox(height: 18),
+      GlassField(controller: ctl, hint: hint, autofocus: true, onSubmitted: (v) => Navigator.pop(ctx, v)),
+      const SizedBox(height: 20),
+      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        Pill(label: 'Cancel', onTap: () => Navigator.pop(ctx)),
+        const SizedBox(width: 12),
+        Pill(label: 'Save', picked: true, onTap: () => Navigator.pop(ctx, ctl.text)),
+      ]),
+    ]),
+  );
+}
+
+/// A text box in the glass style.
+class GlassField extends StatelessWidget {
+  const GlassField({
+    super.key,
+    required this.controller,
+    this.hint = '',
+    this.obscure = false,
+    this.autofocus = false,
+    this.onSubmitted,
+    this.keyboard,
+  });
+  final TextEditingController controller;
+  final String hint;
+  final bool obscure;
+  final bool autofocus;
+  final ValueChanged<String>? onSubmitted;
+  final TextInputType? keyboard;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        obscureText: obscure,
+        autofocus: autofocus,
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType: keyboard,
+        onSubmitted: onSubmitted,
+        cursorColor: Colors.white,
+        style: ts(19),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: ts(19, color: kFaint),
+          filled: true,
+          fillColor: Colors.white.withAlpha(22),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: const BorderSide(color: Color(0x33FFFFFF)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: const BorderSide(color: Colors.white, width: 1.5),
+          ),
+        ),
+      );
+}
+
+const List<(String, List<int>?)> _swatches = [
+  ('Warm white', null),
+  ('Red', [255, 64, 48]),
+  ('Orange', [255, 140, 40]),
+  ('Yellow', [255, 214, 70]),
+  ('Green', [70, 220, 110]),
+  ('Teal', [40, 210, 200]),
+  ('Blue', [60, 110, 255]),
+  ('Purple', [150, 80, 255]),
+  ('Pink', [255, 90, 190]),
+];
+
+/// Hold a tile: brightness and colour (lights), and rename or hide it.
+Future<void> showTileSheet(BuildContext context, Item item, HaClient ha, String room) => glassDialog<void>(
+      context,
+      (ctx) => AnimatedBuilder(
+        animation: ha,
+        builder: (ctx, _) {
+          final e = ha.states[item.ent.id] ?? item.ent;
+          final light = item.kind == Kind.light;
+          final name = ha.prefs.names[e.id] ?? item.name;
+          return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, style: ts(26, weight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text('$room · ${e.id}', style: ts(14, color: kFaint)),
+            if (light && e.dimmable && !e.unavailable) ...[
+              const SizedBox(height: 22),
+              Text('Brightness', style: ts(15, color: kSoft)),
+              _BrightnessSlider(ent: e, ha: ha),
+            ],
+            if (light && e.hasColor && !e.unavailable) ...[
+              const SizedBox(height: 14),
+              Text('Colour', style: ts(15, color: kSoft)),
+              const SizedBox(height: 10),
+              Wrap(spacing: 12, runSpacing: 12, children: [
+                for (final (label, rgb) in _swatches)
+                  Press(
+                    onTap: () => rgb == null ? ha.setWarm(e) : ha.setColor(e, rgb),
+                    child: Tooltip(
+                      message: label,
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: rgb == null ? kWarm : Color.fromARGB(255, rgb[0], rgb[1], rgb[2]),
+                          border: Border.all(color: Colors.white.withAlpha(140), width: 2),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+            ],
+            const SizedBox(height: 26),
+            Wrap(spacing: 12, runSpacing: 12, children: [
+              Pill(
+                label: 'Rename',
+                icon: Icons.edit_outlined,
+                onTap: () async {
+                  final v = await askText(ctx, 'Name on the panel', name, hint: item.name);
+                  if (v == null) return;
+                  await ha.prefs.save((p) {
+                    if (v.trim().isEmpty) {
+                      p.names.remove(e.id);
+                    } else {
+                      p.names[e.id] = v.trim();
+                    }
+                  });
+                },
+              ),
+              Pill(
+                label: 'Hide from panel',
+                icon: Icons.visibility_off_outlined,
+                onTap: () async {
+                  final ok = await confirm(ctx, 'Hide $name?', 'Hide');
+                  if (!ok) return;
+                  await ha.prefs.save((p) {
+                    p.hidden.add(e.id);
+                    p.shown.remove(e.id);
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+              ),
+              Pill(label: 'Done', picked: true, onTap: () => Navigator.pop(ctx)),
+            ]),
+          ]);
+        },
+      ),
+    );
+
+class _BrightnessSlider extends StatefulWidget {
+  const _BrightnessSlider({required this.ent, required this.ha});
+  final Ent ent;
+  final HaClient ha;
+  @override
+  State<_BrightnessSlider> createState() => _BrightnessSliderState();
+}
+
+class _BrightnessSliderState extends State<_BrightnessSlider> {
+  double? _v;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _v ?? widget.ent.brightnessPct.toDouble();
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: 14,
+        activeTrackColor: kWarm,
+        inactiveTrackColor: Colors.white.withAlpha(40),
+        thumbColor: Colors.white,
+        overlayColor: Colors.white.withAlpha(30),
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 13),
+      ),
+      child: Slider(
+        value: v.clamp(0, 100).toDouble(),
+        min: 0,
+        max: 100,
+        onChanged: (x) => setState(() => _v = x),
+        onChangeEnd: (x) {
+          widget.ha.setBrightness(widget.ent, x.round());
+          setState(() => _v = null);
+        },
+      ),
+    );
+  }
+}

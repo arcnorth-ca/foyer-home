@@ -1,0 +1,76 @@
+name: Foyer Home
+
+# On every push: makes the Android project around this code, checks it, draws the
+# screenshots (docs/screenshots, from test/screenshots_test.dart) and builds FoyerHome.apk.
+# Both come out as downloads on the run's page (Actions > the run > Artifacts).
+# The test APK is signed with Flutter's debug key; release signing comes later.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foyer-home-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Make the Android project
+        run: |
+          flutter --version
+          flutter create --platforms=android --org com.leclair --project-name foyer_home build_android
+          rm -rf build_android/lib build_android/test
+          cp -R lib test build_android/
+          cp pubspec.yaml analysis_options.yaml build_android/
+          cp -R fonts scenes build_android/
+          cp -R android/. build_android/android/
+          python3 tools/patch_android.py build_android
+
+      - name: Check the code
+        working-directory: build_android
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Screenshots
+        id: shots
+        continue-on-error: true
+        working-directory: build_android
+        run: flutter test test/screenshots_test.dart
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build_android/docs/screenshots
+          if-no-files-found: ignore
+
+      - name: Build the APK
+        run: |
+          NAME="$(cat VERSION)"
+          # build numbers go up every minute: 30,000,000 + minutes since 2026-01-01 (as Foyer TV)
+          BUILD="$(( 30000000 + ( $(date +%s) - 1767225600 ) / 60 ))"
+          cd build_android
+          flutter build apk --release --build-name "$NAME" --build-number "$BUILD"
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/FoyerHome.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FoyerHome-apk
+          path: FoyerHome.apk
