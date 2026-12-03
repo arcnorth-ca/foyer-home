@@ -3,17 +3,22 @@ package com.leclair.foyer_home
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.app.PendingIntent
+import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /**
  * Foyer Home's Android side: keeps the screen on, and answers the "foyer_home" channel
- * (settings, battery level, screen brightness, version, home-app settings).
+ * (settings, battery level, screen brightness, version, home-app settings, installing updates).
  */
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,10 +75,54 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(ok)
                 }
+                "updatePath" -> result.success(File(filesDir, "update.apk").absolutePath)
+                "installApk" -> result.success(installApk(call.argument<String>("path") ?: ""))
                 else -> result.notImplemented()
             }
         }
     }
 
     private fun prefs() = getSharedPreferences("foyer_home", Context.MODE_PRIVATE)
+
+    /**
+     * Hands a downloaded update to Android's session installer (as Foyer TV does). The first
+     * time, Android wants "Install unknown apps" allowed for Foyer Home: that screen opens and
+     * this returns "needsPermission"; after that, Android asks "Update Foyer Home?" once per update.
+     */
+    private fun installApk(path: String): String {
+        val f = File(path)
+        if (!f.exists() || f.length() == 0L) return "error"
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (e: Exception) {
+            }
+            return "needsPermission"
+        }
+        return try {
+            val pi = packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setAppPackageName(packageName)
+            if (Build.VERSION.SDK_INT >= 31) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+            val id = pi.createSession(params)
+            pi.openSession(id).use { s ->
+                s.openWrite("foyer-home.apk", 0, f.length()).use { out ->
+                    f.inputStream().use { it.copyTo(out) }
+                    s.fsync(out)
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val done = PendingIntent.getBroadcast(this, id, Intent(this, InstallReceiver::class.java), flags)
+                s.commit(done.intentSender)
+            }
+            "started"
+        } catch (e: Exception) {
+            "error"
+        }
+    }
 }

@@ -156,6 +156,28 @@ class FloorView {
   }
 }
 
+/// One step of the weather forecast (a day or an hour).
+class Fc {
+  Fc(this.time, this.condition, this.temp, this.low, this.rain);
+  final DateTime time;
+  final String condition;
+  final double? temp;
+  final double? low;
+  final int? rain; // chance of rain or snow, %
+}
+
+/// The next Hilo challenge, from the Hilo integration's challenge sensor (sensor.defi_hilo):
+/// its state (scheduled, appreciation, pre_cold, pre_heat, reduction, recovery) and the times
+/// from next_events.
+class HiloChallenge {
+  HiloChallenge(this.state, this.preheat, this.start, this.end, this.recoveryEnd);
+  final String state;
+  final DateTime? preheat;
+  final DateTime start;
+  final DateTime end;
+  final DateTime? recoveryEnd;
+}
+
 enum Link { off, connecting, live, badToken, failed }
 
 class HaError implements Exception {
@@ -213,6 +235,9 @@ class HaClient extends ChangeNotifier {
   final Map<String, String?> _deviceArea = {};
   final Map<String, RegEntry> _reg = {};
   final Map<String, Ent> states = {};
+  final List<Fc> daily = [];
+  final List<Fc> hourly = [];
+  final Map<int, String> _forecastSubs = {}; // subscription id -> 'daily' / 'hourly'
 
   WebSocket? _ws;
   final Set<WebSocket> _gone = {};
@@ -281,6 +306,7 @@ class HaClient extends ChangeNotifier {
       ]) {
         _send({'type': 'subscribe_events', 'event_type': t}).catchError((Object _) => null);
       }
+      _subscribeForecasts();
       link = Link.live;
       error = '';
       notifyListeners();
@@ -363,14 +389,20 @@ class HaClient extends ChangeNotifier {
       }
     } else if (type == 'event') {
       final ev = m['event'];
+      final fc = _forecastSubs[m['id']];
+      if (fc != null) {
+        if (ev is Map) _onForecast(fc, ev['forecast']);
+        return;
+      }
       if (ev is Map<String, dynamic>) _onEvent(ev);
     }
   }
 
-  Future<dynamic> _send(Map<String, dynamic> m) {
+  Future<dynamic> _send(Map<String, dynamic> m, {void Function(int id)? onId}) {
     final ws = _ws;
     if (ws == null) return Future<dynamic>.error(HaError('Not connected to Home Assistant.'));
     final id = _nextId++;
+    onId?.call(id);
     final c = Completer<dynamic>();
     _waiting[id] = c;
     ws.add(jsonEncode({...m, 'id': id}));
@@ -463,8 +495,10 @@ class HaClient extends ChangeNotifier {
         states.remove(id);
       }
       // only redraw for the things the panel shows (sensors change all the time)
-      final battery = ns is Map && (ns['attributes'] as Map?)?['device_class'] == 'battery';
-      if (kindOf(id) != null || id.startsWith('weather.') || id == 'sun.sun' || battery) _bump();
+      final attrs = ns is Map ? ns['attributes'] as Map? : null;
+      final battery = attrs?['device_class'] == 'battery';
+      final hilo = attrs?.containsKey('next_events') ?? false;
+      if (kindOf(id) != null || id.startsWith('weather.') || id == 'sun.sun' || battery || hilo) _bump();
     } else if (type is String && type.endsWith('_registry_updated')) {
       _regTimer?.cancel();
       _regTimer = Timer(const Duration(seconds: 2), _reloadRegistries);
@@ -475,6 +509,75 @@ class HaClient extends ChangeNotifier {
   void _bump() {
     if (_bumpTimer?.isActive ?? false) return;
     _bumpTimer = Timer(const Duration(milliseconds: 120), notifyListeners);
+  }
+
+  /// Asks Home Assistant to keep the weather forecast coming (daily and hourly).
+  void _subscribeForecasts() {
+    _forecastSubs.clear();
+    final w = weather;
+    if (w == null) return;
+    for (final kind in const ['daily', 'hourly']) {
+      _send(
+        {'type': 'weather/subscribe_forecast', 'entity_id': w.id, 'forecast_type': kind},
+        onId: (id) => _forecastSubs[id] = kind,
+      ).catchError((Object _) => null); // not every weather service has both
+    }
+  }
+
+  void _onForecast(String kind, dynamic list) {
+    final out = <Fc>[];
+    for (final f in (list is List ? list : const [])) {
+      if (f is! Map) continue;
+      final t = DateTime.tryParse('${f['datetime'] ?? ''}')?.toLocal();
+      if (t == null) continue;
+      out.add(Fc(
+        t,
+        '${f['condition'] ?? ''}',
+        (f['temperature'] as num?)?.toDouble(),
+        (f['templow'] as num?)?.toDouble(),
+        (f['precipitation_probability'] as num?)?.round(),
+      ));
+    }
+    final target = kind == 'hourly' ? hourly : daily;
+    target
+      ..clear()
+      ..addAll(out);
+    _bump();
+  }
+
+  /// The Hilo challenge coming up or going on, if the Hilo integration has one.
+  HiloChallenge? get hilo {
+    final now = DateTime.now();
+    for (final e in states.values) {
+      if (!e.id.startsWith('sensor.')) continue;
+      final events = e.attrs['next_events'];
+      if (events is! List) continue;
+      if (e.state == 'off' || e.unavailable) return null;
+      DateTime? at(Map ph, String k) => DateTime.tryParse('${ph[k] ?? ''}')?.toLocal();
+      for (final x in events) {
+        if (x is! Map) continue;
+        final ph = x['phases'];
+        if (ph is! Map) continue;
+        final start = at(ph, 'reduction_start'), end = at(ph, 'reduction_end');
+        if (start == null || end == null) continue;
+        final rec = at(ph, 'recovery_end');
+        if ((rec ?? end).isBefore(now)) continue;
+        return HiloChallenge(e.state, at(ph, 'preheat_start'), start, end, rec);
+      }
+    }
+    return null;
+  }
+
+  /// Sample forecast (the screenshots use it).
+  @visibleForTesting
+  void debugForecast({List<Fc> days = const [], List<Fc> hours = const []}) {
+    daily
+      ..clear()
+      ..addAll(days);
+    hourly
+      ..clear()
+      ..addAll(hours);
+    notifyListeners();
   }
 
   /// Sample data without a Home Assistant (the screenshots use it).

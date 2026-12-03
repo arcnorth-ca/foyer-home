@@ -13,6 +13,7 @@ import 'seasons.dart';
 import 'settings.dart';
 import 'store.dart';
 import 'tiles.dart';
+import 'update.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.prefs, required this.ha, this.startWithControls = false, this.floorId});
@@ -126,8 +127,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await ha.reportBattery(lvl, ch);
   }
 
-  void _openSettings() {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(prefs: p, ha: ha)));
+  void _openSettings([int topic = 0]) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(prefs: p, ha: ha, topic: topic)));
   }
 
   // ------------------------------------------------------------ which floor
@@ -142,7 +143,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge([p, ha, kSeasonPreview]),
+        animation: Listenable.merge([p, ha, kSeasonPreview, kUpdate]),
         builder: (context, _) {
           final house = ha.house();
           final floor = _pick(house);
@@ -193,7 +194,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ha: ha,
                     season: season,
                     onFloor: _open,
-                    onSettings: _openSettings,
+                    onSettings: () => _openSettings(),
+                    onUpdates: () => _openSettings(SettingsScreen.updatesTopic),
                     onSleep: _sleepNow,
                   ),
                 ),
@@ -300,6 +302,7 @@ class _Clockface extends StatelessWidget {
     required this.season,
     required this.onFloor,
     required this.onSettings,
+    required this.onUpdates,
     required this.onSleep,
   });
   final List<FloorView> house;
@@ -307,11 +310,22 @@ class _Clockface extends StatelessWidget {
   final Season season;
   final void Function(String?) onFloor;
   final VoidCallback onSettings;
+  final VoidCallback onUpdates;
   final VoidCallback onSleep;
 
   @override
   Widget build(BuildContext context) {
     final w = ha.weather;
+    final prefs = ha.prefs;
+    final hilo = prefs.hilo ? ha.hilo : null;
+    final update = kUpdate.value;
+    final now = DateTime.now();
+    final fcHourly = prefs.forecast == 'hourly';
+    final forecast = switch (prefs.forecast) {
+      'off' => const <Fc>[],
+      'hourly' => ha.hourly.where((f) => f.time.isAfter(now.subtract(const Duration(minutes: 30)))).take(5).toList(),
+      _ => ha.daily.where((f) => !f.time.isBefore(DateTime(now.year, now.month, now.day))).take(4).toList(),
+    };
     final line = weatherLine(ha);
     final lightsOn = house.fold<int>(0, (a, f) => a + f.lightsOn);
     final temps = [for (final f in house) if (f.temp != null) f.temp!];
@@ -365,6 +379,25 @@ class _Clockface extends StatelessWidget {
                 ),
               ),
             ),
+          if (forecast.isNotEmpty)
+            Positioned(
+              top: drop + 72,
+              right: 0,
+              child: ForecastRail(items: forecast, hourly: fcHourly, h24: prefs.clock24),
+            ),
+          if (hilo != null && house.isNotEmpty)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 160,
+              child: Center(child: HiloBanner(challenge: hilo, h24: prefs.clock24)),
+            ),
+          if (update != null)
+            Positioned(
+              left: 0,
+              bottom: 150,
+              child: Pill(label: 'Update ${update.version}', icon: Icons.system_update_alt, iconColor: kPlug, blur: true, onTap: onUpdates),
+            ),
           Positioned(
             left: 0,
             bottom: 0,
@@ -414,6 +447,105 @@ class _Clockface extends StatelessWidget {
             ),
         ]),
       ),
+    );
+  }
+}
+
+/// The forecast down the right of the clock: the next days (high and low) or the next hours.
+class ForecastRail extends StatelessWidget {
+  const ForecastRail({super.key, required this.items, required this.hourly, required this.h24});
+  final List<Fc> items;
+  final bool hourly;
+  final bool h24;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = DateTime.now();
+    String label(Fc f) {
+      if (hourly) return shortTime(f.time, h24);
+      final same = f.time.year == today.year && f.time.month == today.month && f.time.day == today.day;
+      return same ? 'Today' : shortDay(f.time);
+    }
+
+    return SizedBox(
+      width: 92,
+      child: Glass(
+        radius: 26,
+        blur: true,
+        padding: const EdgeInsets.fromLTRB(6, 14, 6, 14),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            Text(label(items[i]), maxLines: 1, style: ts(13, weight: FontWeight.w600, color: kSoft)),
+            const SizedBox(height: 5),
+            Icon(weatherIcon(items[i].condition), color: Colors.white, size: 26),
+            const SizedBox(height: 4),
+            Text(items[i].temp == null ? '—' : '${items[i].temp!.round()}°', style: ts(18, weight: FontWeight.w700, height: 1.1)),
+            if (!hourly && items[i].low != null)
+              Text('${items[i].low!.round()}°', style: ts(14, color: kSoft, height: 1.2)),
+            if (hourly && (items[i].rain ?? 0) >= 30)
+              Text('${items[i].rain}%', style: ts(13, color: kCool, height: 1.2)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// "Hilo challenge tomorrow, 4–8 PM · Pre-heating from 2 PM", above the dock, from the Hilo
+/// integration. Changes as the challenge goes: pre-heating, the challenge itself, recovery.
+class HiloBanner extends StatelessWidget {
+  const HiloBanner({super.key, required this.challenge, required this.h24});
+  final HiloChallenge challenge;
+  final bool h24;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = challenge;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(h.start.year, h.start.month, h.start.day).difference(today).inDays;
+    // only once it's close: within two days, or happening
+    if (day > 1 && h.state == 'scheduled') return const SizedBox.shrink();
+    final when = switch (day) {
+      0 => 'today',
+      1 => 'tomorrow',
+      _ => 'on ${longDate(h.start).split(',').first}',
+    };
+    final range = timeRange(h.start, h.end, h24);
+    final inChallenge = h.state == 'reduction' || (!now.isBefore(h.start) && now.isBefore(h.end));
+    final inPreheat = !inChallenge &&
+        (h.state == 'pre_heat' || (h.preheat != null && !now.isBefore(h.preheat!) && now.isBefore(h.start)));
+    final inRecovery = !inChallenge && !inPreheat && (h.state == 'recovery' || !now.isBefore(h.end));
+    final (String title, String sub, Color c) = inChallenge
+        ? ('Hilo challenge now', 'Save energy until ${shortTime(h.end, h24)}', kHeat)
+        : inPreheat
+            ? ('Pre-heating for a Hilo challenge', 'Challenge $range: save energy then', kWarm)
+            : inRecovery
+                ? ('Hilo challenge over', h.recoveryEnd != null ? 'Back to normal at ${shortTime(h.recoveryEnd!, h24)}' : 'Back to normal soon', kPlug)
+                : (
+                    'Hilo challenge $when, $range',
+                    h.preheat != null ? 'Pre-heating from ${shortTime(h.preheat!, h24)}' : 'Save energy during it',
+                    kWarm,
+                  );
+    return Glass(
+      radius: 30,
+      blur: true,
+      strength: 1.1,
+      padding: const EdgeInsets.fromLTRB(12, 10, 24, 10),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: c.withAlpha(60), border: Border.all(color: c.withAlpha(190), width: 1.5)),
+          child: Icon(Icons.bolt_rounded, color: c, size: 26),
+        ),
+        const SizedBox(width: 12),
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: ts(19, weight: FontWeight.w700, height: 1.15)),
+          Text(sub, style: ts(15, color: kSoft, height: 1.2)),
+        ]),
+      ]),
     );
   }
 }

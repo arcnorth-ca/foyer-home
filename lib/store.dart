@@ -44,6 +44,12 @@ class Prefs extends ChangeNotifier {
   String scene = ''; // '' = take turns through the day, or one scene's key
   String orientation = 'landscape'; // landscape, portrait, auto
   bool seasonal = true; // Foyer TV's holidays, the week around each day
+  String forecast = 'daily'; // on the clock: daily, hourly, off
+  bool hilo = true; // the Hilo challenge banner, when the Hilo integration has one
+
+  // Updates from GitHub
+  bool autoUpdateCheck = true;
+  String githubToken = ''; // read-only, only while the repo is private
 
   // Screen
   bool nightDim = true;
@@ -99,6 +105,10 @@ class Prefs extends ChangeNotifier {
         'scene': scene,
         'orientation': orientation,
         'seasonal': seasonal,
+        'forecast': forecast,
+        'hilo': hilo,
+        'autoUpdateCheck': autoUpdateCheck,
+        'githubToken': githubToken,
         'nightDim': nightDim,
         'dimFrom': dimFrom,
         'dimTo': dimTo,
@@ -118,6 +128,10 @@ class Prefs extends ChangeNotifier {
     scene = j['scene'] as String? ?? scene;
     orientation = j['orientation'] as String? ?? orientation;
     seasonal = j['seasonal'] as bool? ?? seasonal;
+    forecast = j['forecast'] as String? ?? forecast;
+    hilo = j['hilo'] as bool? ?? hilo;
+    autoUpdateCheck = j['autoUpdateCheck'] as bool? ?? autoUpdateCheck;
+    githubToken = j['githubToken'] as String? ?? githubToken;
     nightDim = j['nightDim'] as bool? ?? nightDim;
     dimFrom = (j['dimFrom'] as num?)?.toInt() ?? dimFrom;
     dimTo = (j['dimTo'] as num?)?.toInt() ?? dimTo;
@@ -140,11 +154,33 @@ String clockLabel(int minutes, bool h24) {
   return '$h12:$mm ${h < 12 ? 'AM' : 'PM'}';
 }
 
+/// "6 AM", "6:30 PM" (or "06:00" on a 24-hour clock).
+String shortTime(DateTime d, bool h24) {
+  final mm = d.minute.toString().padLeft(2, '0');
+  if (h24) return '${d.hour.toString().padLeft(2, '0')}:$mm';
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  return '${d.minute == 0 ? '$h' : '$h:$mm'} ${d.hour < 12 ? 'AM' : 'PM'}';
+}
+
+/// "6–10 AM", "11 AM – 2 PM" or "06:00–10:00".
+String timeRange(DateTime a, DateTime b, bool h24) {
+  if (h24) return '${shortTime(a, true)}–${shortTime(b, true)}';
+  final sameHalf = (a.hour < 12) == (b.hour < 12);
+  if (sameHalf) {
+    final first = shortTime(a, false);
+    return '${first.substring(0, first.length - 3)}–${shortTime(b, false)}';
+  }
+  return '${shortTime(a, false)} – ${shortTime(b, false)}';
+}
+
 const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const _months = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
+
+/// "Fri"
+String shortDay(DateTime d) => _days[d.weekday - 1].substring(0, 3);
 
 /// "Dec 19"
 String shortDate(DateTime d) => '${_months[d.month - 1].substring(0, 3)} ${d.day}';

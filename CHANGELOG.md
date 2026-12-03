@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0
+
+**Added**
+- Updates itself from GitHub: when a new release is out, a note shows on the clock and
+  Settings → Updates downloads it and hands it to Android to install. Checks every 6 hours.
+- Hilo challenges: when Hydro-Québec announces one, a banner above the floors says when
+  ("Hilo challenge tomorrow, 4–8 PM · Pre-heating from 2 PM"), then changes as it goes:
+  pre-heating, the challenge itself ("save energy until 8 PM"), and recovery.
+- The forecast down the right of the clock, from Home Assistant's weather: the next 4 days
+  (high and low) or the next 5 hours (with the chance of rain or snow). Settings → Panel.
+
+**Changed**
+- GitHub signs every build with the same key as Foyer TV (once tools/setup-ci.sh has run on
+  the Mac), so one version can install over another.
+
 ## 1.0.1
 
 **Added**

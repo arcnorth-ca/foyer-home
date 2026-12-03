@@ -28,6 +28,11 @@ Plus Jakarta Sans. Made for a 10" Android tablet.
 - **Battery in Home Assistant**: sends `sensor.foyer_home_battery` every few minutes, for a smart plug
   that keeps the tablet's battery between 20% and 80%.
 - **Kiosk**: full screen, screen always on, and it can be the tablet's home app so it's always there.
+- **Forecast** down the right of the clock (next days or next hours), from Home Assistant's weather.
+- **Hilo challenges**: a banner above the floors when Hydro-Québec announces one, from the
+  [Hilo integration](https://github.com/dvd-dev/hilo) (`sensor.defi_hilo`).
+- **Updates itself** from this repo's GitHub releases (Settings → Updates). While the repo is private,
+  it needs a read-only GitHub token (fine-grained, Contents: read, this repo only).
 
 ## Setting up the tablet
 
@@ -38,6 +43,13 @@ Plus Jakarta Sans. Made for a 10" Android tablet.
 
 Give your floors a **level** in Home Assistant (Up Stairs 1, Main Floor 0, Basement -1, Sub Basement -2)
 so the tabs go top to bottom.
+
+## Signing (once)
+
+Run `bash tools/setup-ci.sh` on the Mac that has `~/.leclair-signing` (Foyer TV's key). It gives
+GitHub the key, so every build is signed the same way and one version can install over another.
+Until then each build gets a throwaway test key; a tablet with one of those needs the app
+uninstalled once before a properly signed build goes on.
 
 ## How it's built
 

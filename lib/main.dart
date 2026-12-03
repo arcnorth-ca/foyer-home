@@ -13,6 +13,7 @@ import 'ha.dart';
 import 'home.dart';
 import 'setup.dart';
 import 'store.dart';
+import 'update.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,6 +50,7 @@ class FoyerHomeApp extends StatefulWidget {
 
 class _FoyerHomeAppState extends State<FoyerHomeApp> with WidgetsBindingObserver {
   String _orientation = '';
+  late final UpdateWatcher _updates = UpdateWatcher(widget.prefs);
 
   @override
   void initState() {
@@ -59,6 +61,7 @@ class _FoyerHomeAppState extends State<FoyerHomeApp> with WidgetsBindingObserver
     widget.prefs.load().then((_) {
       _prefsChanged();
       if (widget.prefs.configured) widget.ha.start();
+      _updates.start();
     });
   }
 
@@ -66,6 +69,7 @@ class _FoyerHomeAppState extends State<FoyerHomeApp> with WidgetsBindingObserver
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.prefs.removeListener(_prefsChanged);
+    _updates.stop();
     super.dispose();
   }
 

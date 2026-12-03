@@ -8,18 +8,26 @@ import 'scenes.dart';
 import 'seasons.dart';
 import 'store.dart';
 import 'tiles.dart';
+import 'update.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.prefs, required this.ha});
+  const SettingsScreen({super.key, required this.prefs, required this.ha, this.topic = 0});
   final Prefs prefs;
   final HaClient ha;
+  final int topic;
+
+  static const updatesTopic = 5;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  int _topic = 0;
+  late int _topic = widget.topic;
   String _version = '';
+  // Updates
+  bool _checking = false, _installing = false;
+  double _progress = 0;
+  String _updateMsg = '';
 
   static const _topics = [
     ('Home Assistant', Icons.home_work_outlined),
@@ -27,6 +35,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ('Screen', Icons.brightness_6_outlined),
     ('Tablet', Icons.tablet_android_outlined),
     ('Hidden items', Icons.visibility_off_outlined),
+    ('Updates', Icons.system_update_alt),
     ('About', Icons.info_outline),
   ];
 
@@ -47,7 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         body: NightBackdrop(
           child: SafeArea(
             child: AnimatedBuilder(
-              animation: Listenable.merge([p, ha, kSeasonPreview]),
+              animation: Listenable.merge([p, ha, kSeasonPreview, kUpdate, kVersion]),
               builder: (context, _) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 SizedBox(
                   width: 360,
@@ -99,6 +108,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         2 => _screen(context),
         3 => _tablet(context),
         4 => _hidden(context),
+        5 => _updates(context),
         _ => _about(context),
       };
 
@@ -197,6 +207,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ], p.scene);
           if (v != null) await p.save((x) => x.scene = v);
         },
+      ),
+      SettingRow(
+        icon: Icons.wb_cloudy_outlined,
+        title: 'Forecast on the clock',
+        subtitle: "From Home Assistant's weather, down the right of the clock",
+        value: switch (p.forecast) { 'hourly' => 'Next hours', 'off' => 'Off', _ => 'Next days' },
+        onTap: () async {
+          final v = await choose<String>(context, 'Forecast on the clock', const [
+            ('daily', 'Next days'),
+            ('hourly', 'Next hours'),
+            ('off', 'Off'),
+          ], p.forecast);
+          if (v != null) await p.save((x) => x.forecast = v);
+        },
+      ),
+      SettingRow(
+        icon: Icons.bolt_rounded,
+        title: 'Hilo challenges',
+        subtitle: ha.hilo != null || ha.states.values.any((e) => e.attrs['next_events'] is List)
+            ? 'Shows Hydro-Québec challenges above the floors, from the Hilo integration'
+            : 'Shows Hydro-Québec challenges above the floors once the Hilo integration is in Home Assistant',
+        trailing: Switch(value: p.hilo, onChanged: (v) => p.save((x) => x.hilo = v)),
+        onTap: () => p.save((x) => x.hilo = !x.hilo),
       ),
       ..._holidays(context),
     ];
@@ -365,6 +398,103 @@ class _SettingsScreenState extends State<SettingsScreen> {
           x.shown.remove(id);
         }
       });
+
+  // ---------------------------------------------------------------- Updates
+
+  Future<void> _checkNow() async {
+    setState(() {
+      _checking = true;
+      _updateMsg = '';
+    });
+    try {
+      final u = await checkForUpdate(kVersion.value, p.githubToken);
+      kUpdate.value = u;
+      _updateMsg = u == null ? "You're up to date." : '';
+    } catch (e) {
+      _updateMsg = updateError(e);
+    }
+    if (mounted) setState(() => _checking = false);
+  }
+
+  Future<void> _install(UpdateInfo u) async {
+    setState(() {
+      _installing = true;
+      _progress = 0;
+      _updateMsg = '';
+    });
+    try {
+      final r = await downloadAndInstall(u, p.githubToken, (x) {
+        if (mounted) setState(() => _progress = x);
+      });
+      _updateMsg = switch (r) {
+        'started' => 'Installing. When Android asks to update Foyer Home, tap Update; it opens again by itself.',
+        'needsPermission' =>
+          'Android needs your OK first: switch on "Allow from this source" for Foyer Home on the screen that opened, come back, and tap Install again.',
+        _ => "Android couldn't start the install. Try again in a moment.",
+      };
+    } catch (e) {
+      _updateMsg = updateError(e);
+    }
+    if (mounted) setState(() => _installing = false);
+  }
+
+  List<Widget> _updates(BuildContext context) {
+    final u = kUpdate.value;
+    final tok = cleanToken(p.githubToken);
+    return [
+      if (u != null) ...[
+        SettingRow(
+          icon: Icons.system_update_alt,
+          title: 'Update available: Foyer Home ${u.version}',
+          subtitle: _installing
+              ? 'Downloading… ${(_progress * 100).round()}%'
+              : 'Downloads from GitHub, then Android asks to update',
+          value: _installing ? null : 'Install',
+          onTap: _installing ? null : () => _install(u),
+        ),
+        if (u.notes.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 2, 6, 16),
+            child: Text(plainNotes(u.notes), style: ts(16, color: kSoft, height: 1.45)),
+          ),
+      ],
+      if (_updateMsg.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 0, 6, 14),
+          child: Text(_updateMsg, style: ts(17, color: Colors.white, height: 1.4)),
+        ),
+      SettingRow(
+        icon: Icons.info_outline,
+        title: 'This version',
+        value: kVersion.value.isEmpty ? (_version.isEmpty ? '—' : _version) : kVersion.value,
+      ),
+      SettingRow(
+        icon: Icons.refresh,
+        title: 'Check for updates',
+        subtitle: 'From the releases at github.com/$kUpdateRepo',
+        value: _checking ? 'Checking…' : 'Check now',
+        onTap: _checking ? null : _checkNow,
+      ),
+      SettingRow(
+        icon: Icons.update,
+        title: 'Check by itself',
+        subtitle: 'Every 6 hours; a note shows on the clock when there is one',
+        trailing: Switch(value: p.autoUpdateCheck, onChanged: (v) => p.save((x) => x.autoUpdateCheck = v)),
+        onTap: () => p.save((x) => x.autoUpdateCheck = !x.autoUpdateCheck),
+      ),
+      SettingRow(
+        icon: Icons.vpn_key_outlined,
+        title: 'GitHub access token',
+        subtitle: 'Only while the repo is private: a fine-grained token with read access to its contents',
+        value: tok.isEmpty ? 'None' : '•••• ${tok.length > 6 ? tok.substring(tok.length - 6) : ''}',
+        onTap: () async {
+          final v = await askText(context, 'GitHub access token', '', hint: 'github_pat_…');
+          if (v == null) return;
+          await p.save((x) => x.githubToken = cleanToken(v));
+        },
+      ),
+    ];
+  }
 
   // ---------------------------------------------------------------- About
 

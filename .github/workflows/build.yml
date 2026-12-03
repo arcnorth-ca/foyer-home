@@ -6,7 +6,8 @@ name: Foyer Home
 # Publishing a release on GitHub also builds it and attaches FoyerHome.apk to the release
 # (version name from the release's tag: v1.0 -> 1.0). For a release made before this was
 # added: Actions > Foyer Home > Run workflow, and type its tag.
-# The APK is signed with Flutter's debug key for now; release signing comes later.
+# Signed with the same key as Foyer TV once GitHub has it (bash tools/setup-ci.sh on the Mac,
+# once); until then with a throwaway test key, which can't update an installed copy.
 on:
   push:
     branches: ['**']
@@ -29,6 +30,11 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.FOYER_KEYSTORE_B64 }}
+      STORE_PASSWORD: ${{ secrets.FOYER_STORE_PASSWORD }}
+      KEY_PASSWORD: ${{ secrets.FOYER_KEY_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.FOYER_KEY_ALIAS }}
     steps:
       - uses: actions/checkout@v4
 
@@ -52,6 +58,21 @@ jobs:
           cp -R fonts scenes build_android/
           cp -R android/. build_android/android/
           python3 tools/patch_android.py build_android
+
+      - name: Signing key
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::warning::No signing key in GitHub's secrets yet (run tools/setup-ci.sh on the Mac). Building with a test key: it installs, but can't update an installed copy."
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/foyer.jks"
+          cat > build_android/android/key.properties <<PROPS
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=$RUNNER_TEMP/foyer.jks
+          PROPS
+          python3 tools/patch_signing.py build_android
 
       - name: Check the code
         working-directory: build_android

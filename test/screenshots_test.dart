@@ -16,6 +16,7 @@ import 'package:foyer_home/seasons.dart';
 import 'package:foyer_home/settings.dart';
 import 'package:foyer_home/setup.dart';
 import 'package:foyer_home/store.dart';
+import 'package:foyer_home/update.dart';
 
 Future<void> _fonts() async {
   final jakarta = FontLoader('PlusJakartaSans');
@@ -51,7 +52,39 @@ Ent _light(String id, String name, {int? pct, List<int>? rgb}) => Ent(id, pct ==
 
 Ent _switch(String id, String name, bool on) => Ent(id, on ? 'on' : 'off', {'friendly_name': name});
 
-HaClient _house(Prefs prefs, {bool locked = true, int battery = 87}) {
+Map<String, dynamic> _hiloEvent(DateTime preheat, DateTime start, DateTime end) => {
+      'period': start.hour < 12 ? 'am' : 'pm',
+      'phases': {
+        'preheat_start': preheat.toIso8601String(),
+        'preheat_end': start.toIso8601String(),
+        'reduction_start': start.toIso8601String(),
+        'reduction_end': end.toIso8601String(),
+        'recovery_start': end.toIso8601String(),
+        'recovery_end': end.add(const Duration(hours: 1)).toIso8601String(),
+      },
+    };
+
+List<Fc> _days() {
+  final t = DateTime.now();
+  final d = DateTime(t.year, t.month, t.day, 12);
+  return [
+    Fc(d, 'cloudy', -4, -11, 20),
+    Fc(d.add(const Duration(days: 1)), 'snowy', -7, -15, 80),
+    Fc(d.add(const Duration(days: 2)), 'sunny', -2, -12, 0),
+    Fc(d.add(const Duration(days: 3)), 'partlycloudy', -1, -8, 10),
+  ];
+}
+
+List<Fc> _hours() {
+  final t = DateTime.now();
+  final h = DateTime(t.year, t.month, t.day, t.hour);
+  const c = ['cloudy', 'cloudy', 'snowy', 'snowy', 'cloudy'];
+  const temp = [-4.0, -5.0, -6.0, -6.0, -7.0];
+  const rain = [10, 20, 60, 70, 30];
+  return [for (var i = 0; i < 5; i++) Fc(h.add(Duration(hours: i + 1)), c[i], temp[i], null, rain[i])];
+}
+
+HaClient _house(Prefs prefs, {bool locked = true, int battery = 87, String hilo = 'scheduled'}) {
   final ha = HaClient(prefs);
   final ents = <Ent, String>{
     _climate('climate.main_bathroom_main_toilet', 'Main Bathroom Main Toilet', 21, 22, heat: true): 'main_bathroom',
@@ -108,6 +141,19 @@ HaClient _house(Prefs prefs, {bool locked = true, int battery = 87}) {
     ents: [
       ...ents.keys,
       Ent('lock.front_door', locked ? 'locked' : 'unlocked', {'friendly_name': 'Front Door'}),
+      Ent('sensor.defi_hilo', hilo, {
+        'next_events': [
+          if (hilo == 'reduction')
+            _hiloEvent(DateTime.now().subtract(const Duration(hours: 3)), DateTime.now().subtract(const Duration(hours: 1)),
+                DateTime.now().add(const Duration(hours: 2)))
+          else
+            () {
+              final t = DateTime.now().add(const Duration(days: 1));
+              return _hiloEvent(DateTime(t.year, t.month, t.day, 14), DateTime(t.year, t.month, t.day, 16),
+                  DateTime(t.year, t.month, t.day, 20));
+            }(),
+        ],
+      }),
       Ent('sensor.front_door_battery', '$battery', {
         'friendly_name': 'Front Door Battery',
         'device_class': 'battery',
@@ -116,6 +162,7 @@ HaClient _house(Prefs prefs, {bool locked = true, int battery = 87}) {
       Ent('weather.forecast_home', 'cloudy', {'temperature': -4, 'temperature_unit': '°C'}),
     ],
   );
+  ha.debugForecast(days: _days(), hours: _hours());
   return ha;
 }
 
@@ -166,6 +213,8 @@ void main() {
 
   testWidgets('clock', (t) async {
     final p = _prefs('lakeland');
+    kUpdate.value = UpdateInfo('1.1.1', '', '', 0);
+    addTearDown(() => kUpdate.value = null);
     await _shot(t, 'clock', HomeScreen(prefs: p, ha: _house(p)));
   });
 
@@ -190,9 +239,9 @@ void main() {
   });
 
   testWidgets('night clock', (t) async {
-    final p = _prefs('badlands');
-    // unlocked, with a low battery, to show the red badge
-    await _shot(t, 'clock-night', HomeScreen(prefs: p, ha: _house(p, locked: false, battery: 15)));
+    final p = _prefs('badlands')..forecast = 'hourly';
+    // unlocked with a low battery (the red badge), during a Hilo challenge, with the hourly forecast
+    await _shot(t, 'clock-night', HomeScreen(prefs: p, ha: _house(p, locked: false, battery: 15, hilo: 'reduction')));
   });
 
   testWidgets('christmas', (t) async {
@@ -205,6 +254,22 @@ void main() {
   testWidgets('settings', (t) async {
     final p = _prefs('lakeland');
     await _shot(t, 'settings', SettingsScreen(prefs: p, ha: _house(p)));
+  });
+
+  testWidgets('settings updates', (t) async {
+    final p = _prefs('lakeland');
+    kVersion.value = '1.1.0';
+    kUpdate.value = UpdateInfo('1.1.1', '', '**Added**\n- An example of what the next update brings.', 0);
+    addTearDown(() {
+      kUpdate.value = null;
+      kVersion.value = '';
+    });
+    await _shot(t, 'settings-updates', SettingsScreen(prefs: p, ha: _house(p), topic: SettingsScreen.updatesTopic));
+  });
+
+  testWidgets('settings panel', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'settings-panel', SettingsScreen(prefs: p, ha: _house(p), topic: 1));
   });
 
   testWidgets('setup', (t) async {
