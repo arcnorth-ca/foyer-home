@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:foyer_home/ha.dart';
 import 'package:foyer_home/home.dart';
 import 'package:foyer_home/main.dart' show foyerTheme;
+import 'package:foyer_home/seasons.dart';
 import 'package:foyer_home/settings.dart';
 import 'package:foyer_home/setup.dart';
 import 'package:foyer_home/store.dart';
@@ -192,6 +193,13 @@ void main() {
     final p = _prefs('badlands');
     // unlocked, with a low battery, to show the red badge
     await _shot(t, 'clock-night', HomeScreen(prefs: p, ha: _house(p, locked: false, battery: 15)));
+  });
+
+  testWidgets('christmas', (t) async {
+    final p = _prefs('mistforest');
+    kSeasonPreview.value = Season.christmas;
+    addTearDown(() => kSeasonPreview.value = null);
+    await _shot(t, 'clock-christmas', HomeScreen(prefs: p, ha: _house(p)));
   });
 
   testWidgets('settings', (t) async {

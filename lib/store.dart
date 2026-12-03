@@ -43,6 +43,7 @@ class Prefs extends ChangeNotifier {
   bool clock24 = false;
   String scene = ''; // '' = take turns through the day, or one scene's key
   String orientation = 'landscape'; // landscape, portrait, auto
+  bool seasonal = true; // Foyer TV's holidays, the week around each day
 
   // Screen
   bool nightDim = true;
@@ -97,6 +98,7 @@ class Prefs extends ChangeNotifier {
         'clock24': clock24,
         'scene': scene,
         'orientation': orientation,
+        'seasonal': seasonal,
         'nightDim': nightDim,
         'dimFrom': dimFrom,
         'dimTo': dimTo,
@@ -115,6 +117,7 @@ class Prefs extends ChangeNotifier {
     clock24 = j['clock24'] as bool? ?? clock24;
     scene = j['scene'] as String? ?? scene;
     orientation = j['orientation'] as String? ?? orientation;
+    seasonal = j['seasonal'] as bool? ?? seasonal;
     nightDim = j['nightDim'] as bool? ?? nightDim;
     dimFrom = (j['dimFrom'] as num?)?.toInt() ?? dimFrom;
     dimTo = (j['dimTo'] as num?)?.toInt() ?? dimTo;
@@ -142,6 +145,9 @@ const _months = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
+
+/// "Dec 19"
+String shortDate(DateTime d) => '${_months[d.month - 1].substring(0, 3)} ${d.day}';
 
 /// "Wednesday, December 2"
 String longDate(DateTime d) => '${_days[d.weekday - 1]}, ${_months[d.month - 1]} ${d.day}';

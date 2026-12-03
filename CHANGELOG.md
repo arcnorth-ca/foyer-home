@@ -6,6 +6,10 @@
 - A lock badge on the clock screen: green and shut when locked, red and open when unlocked
   (amber while it's moving), with the lock's battery underneath. Tap it to lock or unlock;
   it asks first. With more than one lock, each gets a badge with its name.
+- Holidays from Foyer TV: the week around Valentine's Day, St. Patrick's Day, Easter, Halloween,
+  Christmas and New Year gets its own greeting and gently moving particles over the scenery
+  (snow at Christmas, with coloured lights along the top; confetti and a countdown on New
+  Year's Eve). Settings → Panel → Holidays turns them off; Try a holiday now shows one any day.
 
 ## 1.0
 

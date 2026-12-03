@@ -5,6 +5,7 @@ import 'glass.dart';
 import 'ha.dart';
 import 'home.dart' show startFloor;
 import 'scenes.dart';
+import 'seasons.dart';
 import 'store.dart';
 import 'tiles.dart';
 
@@ -46,7 +47,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         body: NightBackdrop(
           child: SafeArea(
             child: AnimatedBuilder(
-              animation: Listenable.merge([p, ha]),
+              animation: Listenable.merge([p, ha, kSeasonPreview]),
               builder: (context, _) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 SizedBox(
                   width: 360,
@@ -195,6 +196,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
             for (final k in kSceneOrder) (k, kPhotoScenes[k]!.name),
           ], p.scene);
           if (v != null) await p.save((x) => x.scene = v);
+        },
+      ),
+      ..._holidays(context),
+    ];
+  }
+
+  List<Widget> _holidays(BuildContext context) {
+    final preview = kSeasonPreview.value;
+    final year = DateTime.now().year;
+    final now = seasonFor(DateTime.now());
+    return [
+      SettingRow(
+        icon: Icons.celebration_outlined,
+        title: 'Holidays',
+        subtitle: now != Season.none && p.seasonal
+            ? "It's ${kSeasonLooks[now]!.name} week: ${seasonDates(now, year)}"
+            : "Snow and lights at Christmas, hearts on Valentine's Day and more, the week around each day",
+        trailing: Switch(value: p.seasonal, onChanged: (v) => p.save((x) => x.seasonal = v)),
+        onTap: () => p.save((x) => x.seasonal = !x.seasonal),
+      ),
+      SettingRow(
+        icon: Icons.auto_awesome_outlined,
+        title: 'Try a holiday now',
+        subtitle: 'Shows it on the clock until you pick Off (not kept after a restart)',
+        value: preview == null ? 'Off' : kSeasonLooks[preview]!.name,
+        onTap: () async {
+          final v = await choose<String>(context, 'Try a holiday now', [
+            ('off', 'Off'),
+            for (final s in Season.values)
+              if (s != Season.none) (s.name, '${kSeasonLooks[s]!.name} · ${seasonDates(s, year)}'),
+          ], preview?.name ?? 'off');
+          if (v == null) return;
+          kSeasonPreview.value = v == 'off' ? null : Season.values.byName(v);
         },
       ),
     ];

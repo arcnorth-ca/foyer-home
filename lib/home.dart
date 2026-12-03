@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'glass.dart';
 import 'ha.dart';
 import 'scenes.dart';
+import 'seasons.dart';
 import 'settings.dart';
 import 'store.dart';
 import 'tiles.dart';
@@ -141,10 +142,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge([p, ha]),
+        animation: Listenable.merge([p, ha, kSeasonPreview]),
         builder: (context, _) {
           final house = ha.house();
           final floor = _pick(house);
+          final season = activeSeason(p);
           return Scaffold(
             backgroundColor: Colors.black,
             resizeToAvoidBottomInset: false,
@@ -169,6 +171,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ]),
                 child: SceneView(which: p.scene, clock: !_controls, clock24: p.clock24, sun: ha.sun),
               ),
+              // holiday snow, lights, hearts… over the scenery on the clock (paused behind the controls)
+              if (season != Season.none)
+                TickerMode(
+                  enabled: !_controls,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: _controls ? 0 : 1,
+                      duration: const Duration(milliseconds: 350),
+                      child: SeasonLayer(season: season),
+                    ),
+                  ),
+                ),
               IgnorePointer(
                 ignoring: _controls,
                 child: AnimatedOpacity(
@@ -177,6 +191,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: _Clockface(
                     house: house,
                     ha: ha,
+                    season: season,
                     onFloor: _open,
                     onSettings: _openSettings,
                     onSleep: _sleepNow,
@@ -282,12 +297,14 @@ class _Clockface extends StatelessWidget {
   const _Clockface({
     required this.house,
     required this.ha,
+    required this.season,
     required this.onFloor,
     required this.onSettings,
     required this.onSleep,
   });
   final List<FloorView> house;
   final HaClient ha;
+  final Season season;
   final void Function(String?) onFloor;
   final VoidCallback onSettings;
   final VoidCallback onSleep;
@@ -299,6 +316,8 @@ class _Clockface extends StatelessWidget {
     final lightsOn = house.fold<int>(0, (a, f) => a + f.lightsOn);
     final temps = [for (final f in house) if (f.temp != null) f.temp!];
     final inside = temps.isEmpty ? null : temps.reduce((a, b) => a + b) / temps.length;
+    // at Christmas the lights hang along the top, so the greeting and the pill move down
+    final drop = season == Season.christmas ? 58.0 : 0.0;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(36, 24, 36, 24),
@@ -306,11 +325,11 @@ class _Clockface extends StatelessWidget {
           // a tap on the scenery opens the controls
           Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onFloor(null))),
           Positioned(
-            top: 4,
+            top: 4 + drop,
             left: 0,
             child: MinuteBuilder(
               builder: (now) => Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(greeting(now), style: ts(26, shadows: kShadow)),
+                SeasonGreeting(season: season, fallback: greeting(now), style: ts(26, shadows: kShadow)),
                 if (line.isNotEmpty) ...[
                   Text('  ·  ', style: ts(26, color: kSoft, shadows: kShadow)),
                   Icon(weatherIcon(w!.state), color: Colors.white, size: 26, shadows: kShadow),
@@ -322,7 +341,7 @@ class _Clockface extends StatelessWidget {
           ),
           if (inside != null || lightsOn > 0)
             Positioned(
-              top: 0,
+              top: drop,
               right: 0,
               child: Press(
                 onTap: () => onFloor(null),
