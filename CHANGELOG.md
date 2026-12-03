@@ -8,7 +8,7 @@
 - Hilo challenges: when Hydro-Québec announces one, a banner above the floors says when
   ("Hilo challenge tomorrow, 4–8 PM · Pre-heating from 2 PM"), then changes as it goes:
   pre-heating, the challenge itself ("save energy until 8 PM"), and recovery.
-- The forecast down the right of the clock, from Home Assistant's weather: the next 4 days
+- The forecast on the clock, from Home Assistant's weather: the next 4 days
   (high and low) or the next 5 hours (with the chance of rain or snow). Settings → Panel picks
   which, and where it goes: down the right, down the left, or in a row directly under the time.
 
