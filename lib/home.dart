@@ -170,7 +170,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   IgnorePointer(child: ColoredBox(color: Color.fromARGB((140 * t).round(), 6, 8, 20))),
                 ]),
-                child: SceneView(which: p.scene, clock: !_controls, clock24: p.clock24, sun: ha.sun),
+                child: SceneView(
+                  which: p.scene,
+                  clock: !_controls,
+                  clock24: p.clock24,
+                  sun: ha.sun,
+                  below: p.forecastSide == 'under' && forecastNow(ha).isNotEmpty
+                      ? ForecastRow(items: forecastNow(ha), hourly: p.forecast == 'hourly', h24: p.clock24)
+                      : null,
+                ),
               ),
               // holiday snow, lights, hearts… over the scenery on the clock (paused behind the controls)
               if (season != Season.none)
@@ -253,6 +261,16 @@ FloorView startFloor(List<FloorView> fs, Prefs p) {
 
 // ------------------------------------------------------------------ the clock face
 
+/// The forecast steps to show: the next 4 days or the next 5 hours (none when it's off).
+List<Fc> forecastNow(HaClient ha) {
+  final now = DateTime.now();
+  return switch (ha.prefs.forecast) {
+    'off' => const <Fc>[],
+    'hourly' => ha.hourly.where((f) => f.time.isAfter(now.subtract(const Duration(minutes: 30)))).take(5).toList(),
+    _ => ha.daily.where((f) => !f.time.isBefore(DateTime(now.year, now.month, now.day))).take(4).toList(),
+  };
+}
+
 String weatherWord(String s) =>
     const {
       'clear-night': 'Clear',
@@ -319,13 +337,11 @@ class _Clockface extends StatelessWidget {
     final prefs = ha.prefs;
     final hilo = prefs.hilo ? ha.hilo : null;
     final update = kUpdate.value;
-    final now = DateTime.now();
     final fcHourly = prefs.forecast == 'hourly';
-    final forecast = switch (prefs.forecast) {
-      'off' => const <Fc>[],
-      'hourly' => ha.hourly.where((f) => f.time.isAfter(now.subtract(const Duration(minutes: 30)))).take(5).toList(),
-      _ => ha.daily.where((f) => !f.time.isBefore(DateTime(now.year, now.month, now.day))).take(4).toList(),
-    };
+    final forecast = forecastNow(ha);
+    final side = prefs.forecastSide;
+    // the forecast down the left takes the update note's place, so that moves top right
+    final railLeft = side == 'left' && forecast.isNotEmpty;
     final line = weatherLine(ha);
     final lightsOn = house.fold<int>(0, (a, f) => a + f.lightsOn);
     final temps = [for (final f in house) if (f.temp != null) f.temp!];
@@ -379,10 +395,11 @@ class _Clockface extends StatelessWidget {
                 ),
               ),
             ),
-          if (forecast.isNotEmpty)
+          if (forecast.isNotEmpty && side != 'under')
             Positioned(
               top: drop + 72,
-              right: 0,
+              left: side == 'left' ? 0 : null,
+              right: side == 'left' ? null : 0,
               child: ForecastRail(items: forecast, hourly: fcHourly, h24: prefs.clock24),
             ),
           if (hilo != null && house.isNotEmpty)
@@ -394,8 +411,10 @@ class _Clockface extends StatelessWidget {
             ),
           if (update != null)
             Positioned(
-              left: 0,
-              bottom: 150,
+              left: railLeft ? null : 0,
+              right: railLeft ? 0 : null,
+              top: railLeft ? drop + 72 : null,
+              bottom: railLeft ? null : 150,
               child: Pill(label: 'Update ${update.version}', icon: Icons.system_update_alt, iconColor: kPlug, blur: true, onTap: onUpdates),
             ),
           Positioned(
@@ -488,6 +507,54 @@ class ForecastRail extends StatelessWidget {
           ],
         ]),
       ),
+    );
+  }
+}
+
+/// The forecast in one glass row, directly under the big clock. Drawn on the scene's
+/// 1920 x 1080 canvas (so sizes here are canvas pixels, about 3/4 of that on the tablet).
+class ForecastRow extends StatelessWidget {
+  const ForecastRow({super.key, required this.items, required this.hourly, required this.h24});
+  final List<Fc> items;
+  final bool hourly;
+  final bool h24;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = DateTime.now();
+    String label(Fc f) {
+      if (hourly) return shortTime(f.time, h24);
+      final same = f.time.year == today.year && f.time.month == today.month && f.time.day == today.day;
+      return same ? 'Today' : shortDay(f.time);
+    }
+
+    return Glass(
+      radius: 44,
+      blur: true,
+      padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 18),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0)
+            Container(width: 1.5, height: 70, margin: const EdgeInsets.symmetric(horizontal: 30), color: const Color(0x33FFFFFF)),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(label(items[i]), style: ts(24, weight: FontWeight.w600, color: kSoft)),
+            const SizedBox(height: 6),
+            Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Icon(weatherIcon(items[i].condition), color: Colors.white, size: 40),
+              const SizedBox(width: 12),
+              Text(items[i].temp == null ? '—' : '${items[i].temp!.round()}°', style: ts(34, weight: FontWeight.w700, height: 1.0)),
+              if (!hourly && items[i].low != null) ...[
+                const SizedBox(width: 8),
+                Text('${items[i].low!.round()}°', style: ts(26, color: kSoft, height: 1.0)),
+              ],
+              if (hourly && (items[i].rain ?? 0) >= 30) ...[
+                const SizedBox(width: 8),
+                Text('${items[i].rain}%', style: ts(22, color: kCool, height: 1.0)),
+              ],
+            ]),
+          ]),
+        ],
+      ]),
     );
   }
 }

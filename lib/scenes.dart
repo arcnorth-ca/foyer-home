@@ -58,11 +58,15 @@ String sceneForNow((DateTime, DateTime)? sun) {
 
 /// The scenery filling the screen. [clock] fades the big clock in and out.
 class SceneView extends StatefulWidget {
-  const SceneView({super.key, required this.which, required this.clock, required this.clock24, this.sun});
+  const SceneView({super.key, required this.which, required this.clock, required this.clock24, this.sun, this.below});
   final String which; // '' = what suits the time of day
   final bool clock;
   final bool clock24;
   final (DateTime, DateTime)? sun;
+
+  /// Shown directly under the big clock (on the 1920 x 1080 canvas, in front of the scenery),
+  /// and fading with it: the forecast, when Settings puts it there.
+  final Widget? below;
   @override
   State<SceneView> createState() => _SceneViewState();
 }
@@ -100,7 +104,8 @@ class _SceneViewState extends State<SceneView> {
         child: SizedBox(
           width: 1920,
           height: 1080,
-          child: AnimatedSwitcher(
+          child: Stack(fit: StackFit.expand, children: [
+          AnimatedSwitcher(
             duration: const Duration(milliseconds: 1800),
             layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, if (cur != null) cur]),
             child: Stack(key: ValueKey(name), fit: StackFit.expand, children: [
@@ -124,6 +129,18 @@ class _SceneViewState extends State<SceneView> {
                 ),
             ]),
           ),
+          if (widget.below != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: sc.top + 6 + 400 + 18, // just under the digits
+              child: AnimatedOpacity(
+                opacity: widget.clock ? 1 : 0,
+                duration: const Duration(milliseconds: 500),
+                child: Center(child: widget.below),
+              ),
+            ),
+          ]),
         ),
       ),
     );

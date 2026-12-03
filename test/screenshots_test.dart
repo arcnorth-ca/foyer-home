@@ -218,6 +218,18 @@ void main() {
     await _shot(t, 'clock', HomeScreen(prefs: p, ha: _house(p)));
   });
 
+  testWidgets('forecast left', (t) async {
+    final p = _prefs('meadow')..forecastSide = 'left';
+    kUpdate.value = UpdateInfo('1.1.1', '', '', 0);
+    addTearDown(() => kUpdate.value = null);
+    await _shot(t, 'clock-forecast-left', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
+  testWidgets('forecast under the time', (t) async {
+    final p = _prefs('volcano')..forecastSide = 'under';
+    await _shot(t, 'clock-forecast-under', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
   testWidgets('main floor', (t) async {
     final p = _prefs('lakeland');
     await _shot(t, 'main-floor', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'main_floor'));

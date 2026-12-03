@@ -45,6 +45,7 @@ class Prefs extends ChangeNotifier {
   String orientation = 'landscape'; // landscape, portrait, auto
   bool seasonal = true; // Foyer TV's holidays, the week around each day
   String forecast = 'daily'; // on the clock: daily, hourly, off
+  String forecastSide = 'right'; // right, left, or under (directly under the time)
   bool hilo = true; // the Hilo challenge banner, when the Hilo integration has one
 
   // Updates from GitHub
@@ -106,6 +107,7 @@ class Prefs extends ChangeNotifier {
         'orientation': orientation,
         'seasonal': seasonal,
         'forecast': forecast,
+        'forecastSide': forecastSide,
         'hilo': hilo,
         'autoUpdateCheck': autoUpdateCheck,
         'githubToken': githubToken,
@@ -129,6 +131,7 @@ class Prefs extends ChangeNotifier {
     orientation = j['orientation'] as String? ?? orientation;
     seasonal = j['seasonal'] as bool? ?? seasonal;
     forecast = j['forecast'] as String? ?? forecast;
+    forecastSide = j['forecastSide'] as String? ?? forecastSide;
     hilo = j['hilo'] as bool? ?? hilo;
     autoUpdateCheck = j['autoUpdateCheck'] as bool? ?? autoUpdateCheck;
     githubToken = j['githubToken'] as String? ?? githubToken;

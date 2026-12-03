@@ -211,7 +211,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       SettingRow(
         icon: Icons.wb_cloudy_outlined,
         title: 'Forecast on the clock',
-        subtitle: "From Home Assistant's weather, down the right of the clock",
+        subtitle: "From Home Assistant's weather, on the clock",
         value: switch (p.forecast) { 'hourly' => 'Next hours', 'off' => 'Off', _ => 'Next days' },
         onTap: () async {
           final v = await choose<String>(context, 'Forecast on the clock', const [
@@ -222,6 +222,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (v != null) await p.save((x) => x.forecast = v);
         },
       ),
+      if (p.forecast != 'off')
+        SettingRow(
+          icon: Icons.view_quilt_outlined,
+          title: 'Where the forecast goes',
+          value: switch (p.forecastSide) { 'left' => 'Left side', 'under' => 'Under the time', _ => 'Right side' },
+          onTap: () async {
+            final v = await choose<String>(context, 'Where the forecast goes', const [
+              ('left', 'Left side'),
+              ('under', 'Under the time'),
+              ('right', 'Right side'),
+            ], p.forecastSide);
+            if (v != null) await p.save((x) => x.forecastSide = v);
+          },
+        ),
       SettingRow(
         icon: Icons.bolt_rounded,
         title: 'Hilo challenges',
