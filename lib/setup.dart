@@ -19,7 +19,9 @@ class _SetupScreenState extends State<SetupScreen> {
   final _url = TextEditingController();
   final _token = TextEditingController();
   bool _busy = false;
+  bool _scanning = false;
   String _error = '';
+  String _note = '';
 
   @override
   void initState() {
@@ -58,6 +60,36 @@ class _SetupScreenState extends State<SetupScreen> {
       p.token = token;
     });
     await widget.ha.restart();
+  }
+
+  Future<void> _scan() async {
+    setState(() {
+      _scanning = true;
+      _error = '';
+      _note = '';
+    });
+    final r = await scanTokenQr(context);
+    if (!mounted) return;
+    setState(() {
+      _scanning = false;
+      _error = r.error ?? '';
+    });
+    if (r.text == null) return; // cancelled, or it couldn't scan
+    final q = readQr(r.text!);
+    if (q.token != null) {
+      _token.text = q.token!;
+      if (_url.text.trim().isEmpty) {
+        setState(() => _note = 'Got the token. Now type Home Assistant\'s address and tap Connect.');
+      } else {
+        setState(() => _note = 'Got the token.');
+        await _connect();
+      }
+    } else if (q.url != null) {
+      _url.text = q.url!;
+      setState(() => _note = 'Got the address. Now the token.');
+    } else {
+      setState(() => _error = "That QR code doesn't have a Home Assistant token in it.");
+    }
   }
 
   @override
@@ -112,12 +144,32 @@ class _SetupScreenState extends State<SetupScreen> {
               const SizedBox(height: 6),
               Text(
                 'In Home Assistant: click your name (bottom left) → Security → Long-lived access tokens → Create token. '
-                'Call it "Foyer Home", copy it, and paste it here.',
+                'Call it "Foyer Home", then scan its QR code, or copy it and paste it here.',
                 style: ts(16, weight: FontWeight.w400, color: kSoft, height: 1.45),
               ),
               const SizedBox(height: 12),
-              GlassField(controller: _token, hint: 'Paste the token', obscure: true, onSubmitted: (_) => _connect()),
+              Row(children: [
+                Expanded(
+                  child: GlassField(controller: _token, hint: 'Paste the token', obscure: true, onSubmitted: (_) => _connect()),
+                ),
+                const SizedBox(width: 14),
+                Pill(
+                  label: _scanning ? 'Scanning…' : 'Scan QR code',
+                  icon: Icons.qr_code_scanner,
+                  big: true,
+                  onTap: _busy || _scanning ? null : _scan,
+                ),
+              ]),
               const SizedBox(height: 22),
+              if (_note.isNotEmpty && _error.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 18),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(Icons.check_circle_outline, color: kPlug, size: 22),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(_note, style: ts(17, color: Colors.white, height: 1.35))),
+                  ]),
+                ),
               if (_error.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 18),

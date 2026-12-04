@@ -23,6 +23,31 @@ Future<void> setBrightness(double? v) async {
   } catch (_) {}
 }
 
+/// Which cameras the tablet has, for scanning: (front, back). Neither when it can't scan.
+Future<(bool, bool)> cameras() async {
+  try {
+    final m = await kChannel.invokeMapMethod<String, dynamic>('cameras');
+    return (m?['front'] == true, m?['back'] == true);
+  } catch (_) {
+    return (false, false);
+  }
+}
+
+/// Scans a QR code with the front or back camera: its text, or null if cancelled.
+/// Throws a PlatformException ('noPermission', 'noScanner', 'busy') when it can't.
+Future<String?> scanQr({required bool front}) => kChannel.invokeMethod<String>('scanQr', {'front': front});
+
+/// What a scanned QR code holds: Home Assistant's access token, or else its address.
+({String? token, String? url}) readQr(String raw) {
+  final s = raw.trim();
+  // the token Home Assistant makes is a JWT: three base64url parts with dots between
+  final jwt = RegExp(r'[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}').firstMatch(s);
+  if (jwt != null) return (token: jwt.group(0), url: null);
+  if (RegExp(r'^https?://', caseSensitive: false).hasMatch(s) && !s.contains(' ')) return (token: null, url: s);
+  if (s.length >= 20 && !s.contains(RegExp(r'\s'))) return (token: s, url: null); // a token of some other shape
+  return (token: null, url: null);
+}
+
 Future<String> appVersion() async {
   try {
     return await kChannel.invokeMethod<String>('version') ?? '';

@@ -4,8 +4,10 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'glass.dart';
 import 'ha.dart';
+import 'store.dart';
 
 String deg(double t) => t % 1 == 0 ? t.toStringAsFixed(0) : t.toStringAsFixed(1);
 
@@ -470,6 +472,89 @@ Future<String?> askText(BuildContext context, String title, String initial, {Str
       ]),
     ]),
   );
+}
+
+/// Scans the QR code Home Assistant shows for a new access token: asks which camera when the
+/// tablet has both, then opens the scanner. The QR's text, or an error to show (both null when
+/// cancelled).
+Future<({String? text, String? error})> scanTokenQr(BuildContext context) async {
+  const cantScan = "This tablet can't scan QR codes. Paste the token instead.";
+  final (front, back) = await cameras();
+  if (!front && !back) return (text: null, error: cantScan);
+  bool? useFront = front != back ? front : null;
+  if (useFront == null) {
+    if (!context.mounted) return (text: null, error: null);
+    useFront = await glassDialog<bool>(
+      context,
+      (ctx) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Scan the QR code', style: ts(26, weight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Text('In Home Assistant, create the token and have it show the QR code. Then:',
+            style: ts(17, color: kSoft, height: 1.4)),
+        const SizedBox(height: 20),
+        _CameraChoice(
+          icon: Icons.camera_rear,
+          title: 'Back camera',
+          text: 'Point the tablet at the QR code',
+          onTap: () => Navigator.pop(ctx, false),
+        ),
+        const SizedBox(height: 12),
+        _CameraChoice(
+          icon: Icons.camera_front,
+          title: 'Front camera',
+          text: 'Hold the QR code up to the tablet (once it\'s on the wall)',
+          onTap: () => Navigator.pop(ctx, true),
+        ),
+        const SizedBox(height: 20),
+        Align(alignment: Alignment.centerRight, child: Pill(label: 'Cancel', onTap: () => Navigator.pop(ctx))),
+      ]),
+      width: 600,
+    );
+    if (useFront == null) return (text: null, error: null);
+  }
+  try {
+    return (text: await scanQr(front: useFront), error: null);
+  } on PlatformException catch (e) {
+    return (
+      text: null,
+      error: switch (e.code) {
+        'noPermission' => 'Foyer Home needs the camera to scan. Allow it when Android asks, or paste the token instead.',
+        'busy' => null,
+        _ => cantScan,
+      }
+    );
+  } catch (_) {
+    return (text: null, error: cantScan);
+  }
+}
+
+class _CameraChoice extends StatelessWidget {
+  const _CameraChoice({required this.icon, required this.title, required this.text, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Press(
+        onTap: onTap,
+        child: Glass(
+          radius: 22,
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          child: Row(children: [
+            Icon(icon, size: 30, color: Colors.white),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: ts(19, weight: FontWeight.w700)),
+                const SizedBox(height: 3),
+                Text(text, style: ts(15, color: kSoft, height: 1.3)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: kSoft),
+          ]),
+        ),
+      );
 }
 
 /// A text box in the glass style.

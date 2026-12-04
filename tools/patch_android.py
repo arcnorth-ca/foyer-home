@@ -2,6 +2,7 @@
 """Small fixes to the Android project that `flutter create` makes (the GitHub build runs this).
   - minSdk 26 (Android 8), the oldest tablets worth wall-mounting
   - release builds don't stop on lint warnings
+  - the QR code scanner (ZXing, which works without Google Play services) for the token
 Usage: python3 tools/patch_android.py <project-path>"""
 import os
 import re
@@ -22,5 +23,10 @@ else:
     s = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 26', s, count=1)
     if 'checkReleaseBuilds' not in s:
         s = s.replace('android {', 'android {\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }', 1)
+if 'zxing-android-embedded' not in s:
+    if path.endswith('.kts'):
+        s += '\ndependencies {\n    implementation("com.journeyapps:zxing-android-embedded:4.3.0")\n}\n'
+    else:
+        s += "\ndependencies {\n    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'\n}\n"
 open(path, 'w').write(s)
 print('Patched', path)

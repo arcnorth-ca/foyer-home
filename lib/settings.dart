@@ -28,6 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _checking = false, _installing = false;
   double _progress = 0;
   String _updateMsg = '';
+  String _scanMsg = '';
 
   static const _topics = [
     ('Home Assistant', Icons.home_work_outlined),
@@ -144,6 +145,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final v = await askText(context, 'Paste the access token', '', hint: 'eyJhbGciOi…');
           if (v == null || v.trim().isEmpty) return;
           await p.save((x) => x.token = v.trim());
+          await ha.restart();
+        },
+      ),
+      SettingRow(
+        icon: Icons.qr_code_scanner,
+        title: 'Scan a new token',
+        subtitle: _scanMsg.isEmpty ? 'From the QR code Home Assistant shows when you create one' : _scanMsg,
+        value: 'Scan',
+        onTap: () async {
+          final r = await scanTokenQr(context);
+          final tok = r.text == null ? null : readQr(r.text!).token;
+          if (!mounted) return;
+          setState(() => _scanMsg = r.error ??
+              (r.text == null ? '' : (tok == null ? "That QR code doesn't have a Home Assistant token in it." : 'Token saved. Connecting…')));
+          if (tok == null) return;
+          await p.save((x) => x.token = tok);
           await ha.restart();
         },
       ),

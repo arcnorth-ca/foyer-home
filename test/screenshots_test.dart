@@ -176,7 +176,7 @@ Prefs _prefs(String scene) => Prefs()
 
 final _key = GlobalKey();
 
-Future<void> _shot(WidgetTester tester, String name, Widget screen) async {
+Future<void> _shot(WidgetTester tester, String name, Widget screen, {Future<void> Function()? then}) async {
   tester.view.physicalSize = const Size(2000, 1200);
   tester.view.devicePixelRatio = 1.5;
   addTearDown(tester.view.reset);
@@ -192,6 +192,12 @@ Future<void> _shot(WidgetTester tester, String name, Widget screen) async {
   });
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 500));
+  }
+  if (then != null) {
+    await then();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
   }
   final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(_key));
   final png = await tester.runAsync(() async {
@@ -292,5 +298,27 @@ void main() {
   testWidgets('setup connect', (t) async {
     final p = Prefs()..loaded = true;
     await _shot(t, 'setup-connect', SetupScreen(prefs: p, ha: HaClient(p), step: 1));
+  });
+
+  testWidgets('setup scan', (t) async {
+    final p = Prefs()..loaded = true;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      kChannel,
+      (call) async => call.method == 'cameras' ? {'front': true, 'back': true} : null,
+    );
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(kChannel, null));
+    await _shot(t, 'setup-scan', SetupScreen(prefs: p, ha: HaClient(p), step: 1), then: () async {
+      await t.tap(find.text('Scan QR code'));
+    });
+  });
+
+  test('reads the token from a QR code', () {
+    const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhYmNkZWYxMjM0NTYifQ.Xk2mJ3s8dQe0wZr7Lp_aB-cD9fG';
+    expect(readQr(jwt).token, jwt);
+    expect(readQr('  $jwt\n').token, jwt);
+    expect(readQr('{"token":"$jwt"}').token, jwt);
+    expect(readQr('http://192.168.2.20:8123').url, 'http://192.168.2.20:8123');
+    expect(readQr('http://192.168.2.20:8123').token, isNull);
+    expect(readQr('hello there').token, isNull);
   });
 }

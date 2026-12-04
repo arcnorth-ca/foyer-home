@@ -11,6 +11,9 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
+import com.google.zxing.client.android.Intents
+import com.journeyapps.barcodescanner.ScanIntentResult
+import com.journeyapps.barcodescanner.ScanOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -18,9 +21,12 @@ import java.io.File
 
 /**
  * Foyer Home's Android side: keeps the screen on, and answers the "foyer_home" channel
- * (settings, battery level, screen brightness, version, home-app settings, installing updates).
+ * (settings, battery level, screen brightness, version, home-app settings, installing updates,
+ * scanning the access token's QR code).
  */
 class MainActivity : FlutterActivity() {
+    private var scanResult: MethodChannel.Result? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // a wall panel never sleeps; Foyer Home dims itself at night instead
@@ -75,6 +81,8 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(ok)
                 }
+                "cameras" -> result.success(mapOf("front" to (cameraId(true) >= 0), "back" to (cameraId(false) >= 0)))
+                "scanQr" -> scanQr(call.argument<Boolean>("front") == true, result)
                 "updatePath" -> result.success(File(filesDir, "update.apk").absolutePath)
                 "installApk" -> result.success(installApk(call.argument<String>("path") ?: ""))
                 else -> result.notImplemented()
@@ -83,6 +91,69 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun prefs() = getSharedPreferences("foyer_home", Context.MODE_PRIVATE)
+
+    /** The camera facing the room (front) or the wall (back), or -1 if there isn't one. */
+    @Suppress("DEPRECATION")
+    private fun cameraId(front: Boolean): Int {
+        val want = if (front) android.hardware.Camera.CameraInfo.CAMERA_FACING_FRONT
+        else android.hardware.Camera.CameraInfo.CAMERA_FACING_BACK
+        return try {
+            val info = android.hardware.Camera.CameraInfo()
+            (0 until android.hardware.Camera.getNumberOfCameras()).firstOrNull {
+                android.hardware.Camera.getCameraInfo(it, info)
+                info.facing == want
+            } ?: -1
+        } catch (e: Exception) {
+            -1
+        }
+    }
+
+    /**
+     * Scans a QR code (the access token Home Assistant shows) with ZXing's scanner, which asks
+     * for the camera itself the first time. Answers the text, null if cancelled, or an error.
+     */
+    private fun scanQr(front: Boolean, result: MethodChannel.Result) {
+        if (scanResult != null) {
+            result.error("busy", "Already scanning", null)
+            return
+        }
+        val id = cameraId(front)
+        val options = ScanOptions()
+        options.setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+        options.setPrompt(
+            if (front) "Hold Home Assistant's QR code up to the camera above the screen"
+            else "Point the tablet at Home Assistant's QR code"
+        )
+        options.setBeepEnabled(false)
+        options.setOrientationLocked(false)
+        if (id >= 0) options.setCameraId(id)
+        scanResult = result
+        try {
+            startActivityForResult(options.createScanIntent(this), SCAN_REQUEST)
+        } catch (e: Exception) {
+            scanResult = null
+            result.error("noScanner", e.message, null)
+        }
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == SCAN_REQUEST) {
+            val r = scanResult
+            scanResult = null
+            if (data?.hasExtra(Intents.Scan.MISSING_CAMERA_PERMISSION) == true) {
+                r?.error("noPermission", "No camera permission", null)
+            } else {
+                r?.success(ScanIntentResult.parseActivityResult(resultCode, data).contents)
+            }
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    companion object {
+        private const val SCAN_REQUEST = 4711
+    }
 
     /**
      * Hands a downloaded update to Android's session installer (as Foyer TV does). The first

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1
+
+**Added**
+- Scan the access token instead of pasting it: in setup, **Scan QR code** beside the token box
+  opens the camera, and reads the QR code Home Assistant shows when you create a token. It
+  connects by itself once the address is filled in. Pick the back camera (point the tablet at
+  the QR) or the front one (hold the QR up to the tablet, handy once it's on the wall).
+- Settings → Home Assistant → **Scan a new token**, for swapping the token later the same way.
+
 ## 1.1.0
 
 **Added**
