@@ -1,5 +1,6 @@
 // The tiles inside a room card: lights (tap = on/off, slide = brightness), thermostats
-// (− / +), plugs and locks. Hold any tile for more: colour, rename, hide.
+// (− / +), plugs and locks. Hold any tile for its panel: controls (colour, rename, hide) and
+// its schedules. A ⚡ beside the name means an automation runs it.
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'glass.dart';
 import 'ha.dart';
+import 'panel.dart';
 import 'store.dart';
 
 String deg(double t) => t % 1 == 0 ? t.toStringAsFixed(0) : t.toStringAsFixed(1);
@@ -78,6 +80,24 @@ class RoomTiles extends StatelessWidget {
       });
 }
 
+/// A tile's name, with a ⚡ beside it when an automation runs it.
+class TileName extends StatelessWidget {
+  const TileName(this.text, {super.key, required this.size, this.bolt = false});
+  final String text;
+  final double size;
+  final bool bolt;
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(size, weight: FontWeight.w600))),
+        if (bolt)
+          Padding(
+            padding: const EdgeInsets.only(left: 3),
+            child: Icon(Icons.bolt, size: size + 1, color: kWarm, semanticLabel: 'Has automations'),
+          ),
+      ]);
+}
+
 BoxDecoration _tileBox(bool lit) => BoxDecoration(
       borderRadius: BorderRadius.circular(22),
       color: Colors.white.withAlpha(lit ? 34 : 20),
@@ -110,10 +130,11 @@ Color? _rgb(Ent e) {
 // ------------------------------------------------------------------ lights
 
 class LightTile extends StatefulWidget {
-  const LightTile({super.key, required this.item, required this.ha, required this.room});
+  const LightTile({super.key, required this.item, required this.ha, required this.room, this.inPanel = false});
   final Item item;
   final HaClient ha;
   final String room;
+  final bool inPanel; // inside the item panel: no holding, no ⚡
   @override
   State<LightTile> createState() => _LightTileState();
 }
@@ -137,7 +158,7 @@ class _LightTileState extends State<LightTile> {
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: dead ? null : () => widget.ha.toggle(e),
-          onLongPress: () => showTileSheet(context, widget.item, widget.ha, widget.room),
+          onLongPress: widget.inPanel ? null : () => showItemPanel(context, item: widget.item, ha: widget.ha, room: widget.room),
           onHorizontalDragStart: dim ? (d) => setState(() => _drag = at(d.localPosition)) : null,
           onHorizontalDragUpdate: dim ? (d) => setState(() => _drag = at(d.localPosition)) : null,
           onHorizontalDragEnd: dim
@@ -168,7 +189,7 @@ class _LightTileState extends State<LightTile> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   _Dot(icon: lit ? Icons.lightbulb : Icons.lightbulb_outline, on: lit, color: color),
                   const Spacer(),
-                  Text(widget.item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(16, weight: FontWeight.w600)),
+                  TileName(widget.item.name, size: 16, bolt: !widget.inPanel && widget.ha.hasAutomations(e.id)),
                   Text(dead ? 'Unavailable' : (lit ? (dim ? '$pct%' : 'On') : 'Off'), style: ts(14, color: kSoft)),
                 ]),
               ),
@@ -183,10 +204,11 @@ class _LightTileState extends State<LightTile> {
 // ------------------------------------------------------------------ thermostats
 
 class ClimateTile extends StatefulWidget {
-  const ClimateTile({super.key, required this.item, required this.ha, required this.room});
+  const ClimateTile({super.key, required this.item, required this.ha, required this.room, this.inPanel = false});
   final Item item;
   final HaClient ha;
   final String room;
+  final bool inPanel; // inside the item panel: no holding, no ⚡
   @override
   State<ClimateTile> createState() => _ClimateTileState();
 }
@@ -239,7 +261,7 @@ class _ClimateTileState extends State<ClimateTile> {
     return Opacity(
       opacity: dead ? 0.45 : 1,
       child: GestureDetector(
-        onLongPress: () => showTileSheet(context, widget.item, widget.ha, widget.room),
+        onLongPress: widget.inPanel ? null : () => showItemPanel(context, item: widget.item, ha: widget.ha, room: widget.room),
         child: Container(
           height: kClimateH,
           decoration: _tileBox(heat),
@@ -250,7 +272,7 @@ class _ClimateTileState extends State<ClimateTile> {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(widget.item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(16, weight: FontWeight.w600)),
+                  TileName(widget.item.name, size: 16, bolt: !widget.inPanel && widget.ha.hasAutomations(e.id)),
                   Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, color: heat ? kHeat : kSoft)),
                 ]),
               ),
@@ -317,6 +339,7 @@ class _SmallTile extends StatelessWidget {
     required this.dead,
     this.onTap,
     this.onLongPress,
+    this.bolt = false,
   });
   final IconData icon;
   final bool on;
@@ -324,6 +347,7 @@ class _SmallTile extends StatelessWidget {
   final String name;
   final String state;
   final bool dead;
+  final bool bolt;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -342,7 +366,7 @@ class _SmallTile extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, weight: FontWeight.w600)),
+                  TileName(name, size: 15, bolt: bolt),
                   Text(dead ? 'Unavailable' : state, style: ts(13, color: kSoft)),
                 ]),
               ),
@@ -369,7 +393,8 @@ class PlugTile extends StatelessWidget {
       state: e.on ? 'On' : 'Off',
       dead: e.unavailable,
       onTap: () => ha.toggle(e),
-      onLongPress: () => showTileSheet(context, item, ha, room),
+      onLongPress: () => showItemPanel(context, item: item, ha: ha, room: room),
+      bolt: ha.hasAutomations(e.id),
     );
   }
 }
@@ -396,7 +421,8 @@ class LockTile extends StatelessWidget {
         final ok = await confirm(context, locked ? 'Unlock ${item.name}?' : 'Lock ${item.name}?', locked ? 'Unlock' : 'Lock');
         if (ok) ha.setLock(e, !locked);
       },
-      onLongPress: () => showTileSheet(context, item, ha, room),
+      onLongPress: () => showItemPanel(context, item: item, ha: ha, room: room),
+      bolt: ha.hasAutomations(e.id),
     );
   }
 }
@@ -616,83 +642,106 @@ const List<(String, List<int>?)> _swatches = [
   ('Pink', [255, 90, 190]),
 ];
 
-/// Hold a tile: brightness and colour (lights), and rename or hide it.
-Future<void> showTileSheet(BuildContext context, Item item, HaClient ha, String room) => glassDialog<void>(
-      context,
-      (ctx) => AnimatedBuilder(
-        animation: ha,
-        builder: (ctx, _) {
-          final e = ha.states[item.ent.id] ?? item.ent;
-          final light = item.kind == Kind.light;
-          final name = ha.prefs.names[e.id] ?? item.name;
-          return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name, style: ts(26, weight: FontWeight.w700)),
-            const SizedBox(height: 2),
-            Text('$room · ${e.id}', style: ts(14, color: kFaint)),
-            if (light && e.dimmable && !e.unavailable) ...[
-              const SizedBox(height: 22),
-              Text('Brightness', style: ts(15, color: kSoft)),
-              _BrightnessSlider(ent: e, ha: ha),
-            ],
-            if (light && e.hasColor && !e.unavailable) ...[
-              const SizedBox(height: 14),
-              Text('Colour', style: ts(15, color: kSoft)),
-              const SizedBox(height: 10),
-              Wrap(spacing: 12, runSpacing: 12, children: [
-                for (final (label, rgb) in _swatches)
-                  Press(
-                    onTap: () => rgb == null ? ha.setWarm(e) : ha.setColor(e, rgb),
-                    child: Tooltip(
-                      message: label,
-                      child: Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: rgb == null ? kWarm : Color.fromARGB(255, rgb[0], rgb[1], rgb[2]),
-                          border: Border.all(color: Colors.white.withAlpha(140), width: 2),
-                        ),
-                      ),
-                    ),
-                  ),
-              ]),
-            ],
-            const SizedBox(height: 26),
-            Wrap(spacing: 12, runSpacing: 12, children: [
-              Pill(
-                label: 'Rename',
-                icon: Icons.edit_outlined,
-                onTap: () async {
-                  final v = await askText(ctx, 'Name on the panel', name, hint: item.name);
-                  if (v == null) return;
-                  await ha.prefs.save((p) {
-                    if (v.trim().isEmpty) {
-                      p.names.remove(e.id);
-                    } else {
-                      p.names[e.id] = v.trim();
-                    }
-                  });
-                },
-              ),
-              Pill(
-                label: 'Hide from panel',
-                icon: Icons.visibility_off_outlined,
-                onTap: () async {
-                  final ok = await confirm(ctx, 'Hide $name?', 'Hide');
-                  if (!ok) return;
-                  await ha.prefs.save((p) {
-                    p.hidden.add(e.id);
-                    p.shown.remove(e.id);
-                  });
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-              ),
-              Pill(label: 'Done', picked: true, onTap: () => Navigator.pop(ctx)),
-            ]),
-          ]);
+/// The Controls tab of a tile's panel: switch it, brightness and colour for lights, the
+/// temperature, lock or unlock; and rename or hide the tile.
+class TileControls extends StatelessWidget {
+  const TileControls({super.key, required this.item, required this.ha, required this.onHidden});
+  final Item item;
+  final HaClient ha;
+  final VoidCallback onHidden;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = ha.states[item.ent.id] ?? item.ent;
+    final light = item.kind == Kind.light;
+    final name = ha.prefs.names[e.id] ?? item.name;
+    final dead = e.unavailable;
+    Widget label(String t) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(t, style: ts(15, color: kSoft)));
+    return ListView(padding: EdgeInsets.zero, children: [
+      if (!dead)
+        switch (item.kind) {
+          Kind.light || Kind.plug => Seg<bool>(
+              options: const [(true, 'On', null), (false, 'Off', null)],
+              value: e.on,
+              onChanged: (v) {
+                if (v != e.on) ha.toggle(e);
+              },
+            ),
+          Kind.climate => ClimateTile(item: item, ha: ha, room: '', inPanel: true),
+          Kind.lock => Seg<bool>(
+              options: const [(true, 'Locked', Icons.lock_rounded), (false, 'Unlocked', Icons.lock_open_rounded)],
+              value: e.locked,
+              onChanged: (v) async {
+                if (v == e.locked) return;
+                final ok = await confirm(context, v ? 'Lock $name?' : 'Unlock $name?', v ? 'Lock' : 'Unlock');
+                if (ok) ha.setLock(e, v);
+              },
+            ),
         },
-      ),
-    );
+      if (light && e.dimmable && !dead) ...[
+        const SizedBox(height: 22),
+        label('Brightness'),
+        _BrightnessSlider(ent: e, ha: ha),
+      ],
+      if (light && e.hasColor && !dead) ...[
+        const SizedBox(height: 14),
+        label('Colour'),
+        const SizedBox(height: 2),
+        Wrap(spacing: 12, runSpacing: 12, children: [
+          for (final (word, rgb) in _swatches)
+            Press(
+              onTap: () => rgb == null ? ha.setWarm(e) : ha.setColor(e, rgb),
+              child: Tooltip(
+                message: word,
+                child: Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: rgb == null ? kWarm : Color.fromARGB(255, rgb[0], rgb[1], rgb[2]),
+                    border: Border.all(color: Colors.white.withAlpha(140), width: 2),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      ],
+      const SizedBox(height: 26),
+      Wrap(spacing: 12, runSpacing: 12, children: [
+        Pill(
+          label: 'Rename',
+          icon: Icons.edit_outlined,
+          onTap: () async {
+            final v = await askText(context, 'Name on the panel', name, hint: item.name);
+            if (v == null) return;
+            await ha.prefs.save((p) {
+              if (v.trim().isEmpty) {
+                p.names.remove(e.id);
+              } else {
+                p.names[e.id] = v.trim();
+              }
+            });
+          },
+        ),
+        Pill(
+          label: 'Hide from panel',
+          icon: Icons.visibility_off_outlined,
+          onTap: () async {
+            final ok = await confirm(context, 'Hide $name?', 'Hide');
+            if (!ok) return;
+            await ha.prefs.save((p) {
+              p.hidden.add(e.id);
+              p.shown.remove(e.id);
+            });
+            onHidden();
+          },
+        ),
+      ]),
+      const SizedBox(height: 18),
+      Text(e.id, style: ts(12.5, color: kFaint)),
+    ]);
+  }
+}
 
 class _BrightnessSlider extends StatefulWidget {
   const _BrightnessSlider({required this.ent, required this.ha});

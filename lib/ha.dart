@@ -112,6 +112,16 @@ class Ent {
   bool get locked => state == 'locked';
 }
 
+/// An automation in Home Assistant: its entity, the config it was saved with (when Home
+/// Assistant hands it over), and the things on the panel it touches.
+class Automation {
+  Automation(this.entityId, this.configId, this.config, this.touches);
+  final String entityId; // automation.x ("pending.<id>" just after saving, until it shows up)
+  final String? configId;
+  final Map<String, dynamic>? config;
+  final Set<String> touches;
+}
+
 /// A tile on the panel.
 class Item {
   Item(this.ent, this.kind, this.name);
@@ -239,6 +249,11 @@ class HaClient extends ChangeNotifier {
   final List<Fc> hourly = [];
   final Map<int, String> _forecastSubs = {}; // subscription id -> 'daily' / 'hourly'
 
+  /// Every automation, by its entity id; [automationsLoaded] once they've been read.
+  final Map<String, Automation> automations = {};
+  bool automationsLoaded = false;
+  Timer? _autoTimer;
+
   WebSocket? _ws;
   final Set<WebSocket> _gone = {};
   int _nextId = 1;
@@ -310,6 +325,7 @@ class HaClient extends ChangeNotifier {
       link = Link.live;
       error = '';
       notifyListeners();
+      unawaited(_loadAutomations());
     } catch (e) {
       error = friendlyError(e);
       final ws = _ws;
@@ -494,6 +510,17 @@ class HaClient extends ChangeNotifier {
       } else {
         states.remove(id);
       }
+      if (id.startsWith('automation.')) {
+        // one was added, removed or renamed: read them again (several in a row become one read)
+        final os = d['old_state'];
+        final was = os is Map ? (os['attributes'] as Map?) : null;
+        final now = ns is Map ? (ns['attributes'] as Map?) : null;
+        if (os == null || ns == null || was?['id'] != now?['id'] || was?['friendly_name'] != now?['friendly_name']) {
+          _reloadAutomationsSoon();
+        }
+        _bump();
+        return;
+      }
       // only redraw for the things the panel shows (sensors change all the time)
       final attrs = ns is Map ? ns['attributes'] as Map? : null;
       final battery = attrs?['device_class'] == 'battery';
@@ -609,7 +636,169 @@ class HaClient extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------------------------------------------------------------- automations
+
+  void _reloadAutomationsSoon([Duration wait = const Duration(milliseconds: 1500)]) {
+    _autoTimer?.cancel();
+    _autoTimer = Timer(wait, () => unawaited(_loadAutomations()));
+  }
+
+  /// Reads every automation's config, to know which devices each one touches.
+  Future<void> _loadAutomations() async {
+    final ids = [for (final e in states.values) if (e.domain == 'automation') e.id];
+    try {
+      final got = await Future.wait([
+        for (final id in ids)
+          _send({'type': 'automation/config', 'entity_id': id}).then<Object?>((r) => r).catchError((Object _) => null),
+      ]);
+      final next = <String, Automation>{};
+      for (var i = 0; i < ids.length; i++) {
+        final r = got[i];
+        final cfg = r is Map && r['config'] is Map ? Map<String, dynamic>.from(r['config'] as Map) : null;
+        final cid = states[ids[i]]?.attrs['id'];
+        next[ids[i]] = Automation(ids[i], cid == null ? null : '$cid', cfg, cfg == null ? {} : _touchesOf(cfg));
+      }
+      automations
+        ..clear()
+        ..addAll(next);
+      automationsLoaded = true;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Foyer Home: reading automations failed: $e');
+    }
+  }
+
+  /// The panel's things an automation config mentions, by entity id or by device.
+  Set<String> _touchesOf(Map<String, dynamic> cfg) {
+    final out = <String>{};
+    void walk(Object? v) {
+      if (v is Map) {
+        v.values.forEach(walk);
+      } else if (v is List) {
+        v.forEach(walk);
+      } else if (v is String) {
+        for (final part in v.split(',')) {
+          final s = part.trim();
+          if (states.containsKey(s)) {
+            out.add(s);
+          } else if (_deviceArea.containsKey(s)) {
+            for (final r in _reg.entries) {
+              if (r.value.deviceId == s) out.add(r.key);
+            }
+          }
+        }
+      }
+    }
+
+    walk(cfg['triggers'] ?? cfg['trigger']);
+    walk(cfg['conditions'] ?? cfg['condition']);
+    walk(cfg['actions'] ?? cfg['action']);
+    return out;
+  }
+
+  /// The automations that touch this thing, by name.
+  List<Automation> automationsFor(String entityId) {
+    final out = [for (final a in automations.values) if (a.touches.contains(entityId)) a];
+    String name(Automation a) => '${a.config?['alias'] ?? states[a.entityId]?.friendly ?? ''}'.toLowerCase();
+    out.sort((a, b) => name(a).compareTo(name(b)));
+    return out;
+  }
+
+  bool hasAutomations(String entityId) => automations.values.any((a) => a.touches.contains(entityId));
+
+  /// Saves an automation in Home Assistant, the way its own editor does (it reloads them by
+  /// itself). Null when it worked, or what went wrong.
+  Future<String?> saveAutomation(String configId, Map<String, dynamic> config, Set<String> touches) async {
+    final (code, body) = await _rest('POST', '/api/config/automation/config/$configId', config);
+    if (code == 200) {
+      // show it straight away; the real one replaces it when Home Assistant has it
+      final existing = automations.values.where((a) => a.configId == configId).firstOrNull;
+      final key = existing?.entityId ?? 'pending.$configId';
+      automations[key] = Automation(key, configId, config, touches);
+      notifyListeners();
+      _reloadAutomationsSoon(const Duration(milliseconds: 900));
+      return null;
+    }
+    return _restError(code, body);
+  }
+
+  /// Deletes an automation from Home Assistant. Null when it worked, or what went wrong.
+  Future<String?> deleteAutomation(String configId) async {
+    final (code, body) = await _rest('DELETE', '/api/config/automation/config/$configId');
+    if (code == 200 || code == 404) {
+      automations.removeWhere((_, a) => a.configId == configId);
+      notifyListeners();
+      _reloadAutomationsSoon(const Duration(milliseconds: 900));
+      return null;
+    }
+    return _restError(code, body);
+  }
+
+  void setAutomationOn(String entityId, bool on) {
+    final e = states[entityId];
+    if (e != null) {
+      e.state = on ? 'on' : 'off';
+      notifyListeners();
+    }
+    action('automation', on ? 'turn_on' : 'turn_off', entity: entityId);
+  }
+
+  Future<bool> runAutomation(String entityId) => action('automation', 'trigger', entity: entityId);
+
+  String _restError(int code, String body) {
+    if (code == 401 || code == 403) {
+      return 'Home Assistant only lets administrators save automations. Make the access token from an admin user.';
+    }
+    if (code == 0) return body;
+    String? msg;
+    try {
+      final j = jsonDecode(body);
+      if (j is Map) msg = '${j['message'] ?? ''}';
+    } catch (_) {}
+    return (msg != null && msg.isNotEmpty) ? 'Home Assistant said: $msg' : 'Home Assistant said no ($code).';
+  }
+
+  /// A REST call with the token: (status, body). Status 0 means it didn't get through.
+  Future<(int, String)> _rest(String method, String path, [Object? body]) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final req = await client.openUrl(method, Uri.parse('${normBase(prefs.url)}$path'));
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${prefs.token.trim()}');
+      if (body != null) {
+        req.headers.contentType = ContentType.json;
+        req.write(jsonEncode(body));
+      }
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      final text = await res.transform(utf8.decoder).join();
+      return (res.statusCode, text);
+    } catch (e) {
+      return (0, friendlyError(e));
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Sample automations for the screenshots: (automation entity, its state, config).
+  @visibleForTesting
+  void debugAutomations(List<(Ent, Map<String, dynamic>)> list) {
+    automations.clear();
+    for (final (e, cfg) in list) {
+      states[e.id] = e;
+      automations[e.id] = Automation(e.id, '${e.attrs['id'] ?? e.id}', cfg, _touchesOf(cfg));
+    }
+    automationsLoaded = true;
+    notifyListeners();
+  }
+
   // ---------------------------------------------------------------- what the panel shows
+
+  /// The room something is in ('' when it has none).
+  String roomOf(String entityId) {
+    final r = _reg[entityId];
+    final dev = r?.deviceId;
+    final a = r?.areaId ?? (dev != null ? _deviceArea[dev] : null);
+    return areas[a]?.name ?? '';
+  }
 
   /// Every lock that isn't hidden, whether or not it has a room (for the badge on the clock).
   List<Ent> get locks {

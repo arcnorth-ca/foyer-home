@@ -228,5 +228,7 @@ class AppMark extends StatelessWidget {
       );
 }
 
-TextStyle ts(double size, {FontWeight weight = FontWeight.w500, Color color = Colors.white, double? height, List<Shadow>? shadows}) =>
-    TextStyle(fontFamily: kFont, fontSize: size, fontWeight: weight, color: color, height: height, shadows: shadows);
+TextStyle ts(double size,
+        {FontWeight weight = FontWeight.w500, Color color = Colors.white, double? height, List<Shadow>? shadows, double? letterSpacing}) =>
+    TextStyle(
+        fontFamily: kFont, fontSize: size, fontWeight: weight, color: color, height: height, shadows: shadows, letterSpacing: letterSpacing);

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.0
+
+**Added**
+- **Hold any tile for its panel.** It slides in from the side away from the tile, which
+  stays lit up while the rest blurs. Two tabs: **Controls** (on and off, brightness, colour,
+  the temperature, lock and unlock, rename, hide) and **Automations**.
+- **Schedules.** Pick a time, the days, and what happens (lights on to a brightness or off,
+  a plug on or off, a thermostat to a temperature, the door locked or unlocked). They're
+  saved in Home Assistant as ordinary automations, so they run even when the tablet is off.
+  Switch them on and off, run one now, rename, change or delete them. A few ideas for each
+  kind of thing are a tap away.
+- **⚡ beside a tile's name** when an automation runs it (and on the lock on the clock).
+- Automations made in Home Assistant show in the list too, with a switch and Run now
+  (they're changed in Home Assistant).
+- Hold the lock on the clock for its panel as well.
+
+**Note:** saving automations needs the access token to belong to an administrator in Home
+Assistant.
+
 ## 1.1.1
 
 **Added**

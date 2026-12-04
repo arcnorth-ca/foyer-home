@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'glass.dart';
 import 'ha.dart';
+import 'panel.dart';
 import 'scenes.dart';
 import 'seasons.dart';
 import 'settings.dart';
@@ -52,10 +53,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _battery = Timer.periodic(const Duration(minutes: 2), (_) => _sendBattery());
     _firstBattery = Timer(const Duration(seconds: 8), _sendBattery);
     _awakeUntil = DateTime.now().add(const Duration(minutes: 1));
+    kTouched.addListener(_touchedOver);
+  }
+
+  /// A touch on the item panel (it sits over this screen): keep the controls up.
+  void _touchedOver() {
+    if (!_dimmed) _touched();
   }
 
   @override
   void dispose() {
+    kTouched.removeListener(_touchedOver);
     WidgetsBinding.instance.removeObserver(this);
     for (final t in [_idle, _minute, _battery, _firstBattery]) {
       t?.cancel();
@@ -646,6 +654,7 @@ class LockBadge extends StatelessWidget {
               final ok = await confirm(context, locked ? 'Unlock $name?' : 'Lock $name?', locked ? 'Unlock' : 'Lock');
               if (ok) ha.setLock(lock, !locked);
             },
+      onLongPress: () => showItemPanel(context, item: Item(lock, Kind.lock, name), ha: ha, room: ha.roomOf(lock.id)),
       child: SizedBox(
         width: 92,
         child: Glass(
@@ -670,6 +679,7 @@ class LockBadge extends StatelessWidget {
                 Icon(low ? Icons.battery_alert : Icons.battery_std, size: 16, color: low ? kUnlocked : kSoft),
                 const SizedBox(width: 2),
                 Text('$bat%', style: ts(15, weight: FontWeight.w700, color: low ? kUnlocked : Colors.white)),
+                if (ha.hasAutomations(lock.id)) const Icon(Icons.bolt, size: 15, color: kWarm),
               ])
             else
               Text(word, style: ts(13, color: kSoft)),

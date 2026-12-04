@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:foyer_home/automations.dart';
 import 'package:foyer_home/ha.dart';
 import 'package:foyer_home/home.dart';
 import 'package:foyer_home/main.dart' show foyerTheme;
@@ -16,6 +17,7 @@ import 'package:foyer_home/seasons.dart';
 import 'package:foyer_home/settings.dart';
 import 'package:foyer_home/setup.dart';
 import 'package:foyer_home/store.dart';
+import 'package:foyer_home/tiles.dart';
 import 'package:foyer_home/update.dart';
 
 Future<void> _fonts() async {
@@ -163,7 +165,94 @@ HaClient _house(Prefs prefs, {bool locked = true, int battery = 87, String hilo 
     ],
   );
   ha.debugForecast(days: _days(), hours: _hours());
+  ha.debugAutomations(_automations());
   return ha;
+}
+
+/// Schedules made on the panel, and one made in Home Assistant ("Movie time").
+List<(Ent, Map<String, dynamic>)> _automations() {
+  final now = DateTime.now();
+  String iso(DateTime d) => d.toUtc().toIso8601String();
+  final today = DateTime(now.year, now.month, now.day);
+  final lastSunday = today.subtract(Duration(days: now.weekday == 7 ? 7 : now.weekday));
+  var n = 0;
+  (Ent, Map<String, dynamic>) sched(String alias, String at, String entity, String action,
+      {Map<String, dynamic>? data, List<String>? days, DateTime? ran, bool on = true}) {
+    final id = 'foyer_${++n}';
+    return (
+      Ent('automation.sample_$n', on ? 'on' : 'off', {
+        'id': id,
+        'friendly_name': alias,
+        if (ran != null) 'last_triggered': iso(ran),
+      }),
+      {
+        'id': id,
+        'alias': alias,
+        'description': 'Made on Foyer Home',
+        'triggers': [
+          {'trigger': 'time', 'at': at}
+        ],
+        'conditions': [
+          if (days != null) {'condition': 'time', 'weekday': days}
+        ],
+        'actions': [
+          {'action': action, 'target': {'entity_id': entity}, if (data != null) 'data': data}
+        ],
+        'mode': 'single',
+      },
+    );
+  }
+
+  return [
+    sched('Living Room Lights – On to 70% at 6:30 AM', '06:30:00', 'light.living_room_living_room', 'light.turn_on',
+        data: {'brightness_pct': 70}, days: ['mon', 'tue', 'wed', 'thu', 'fri'], ran: today.add(const Duration(hours: 6, minutes: 30))),
+    sched('Living Room Lights – Off at 11:00 PM', '23:00:00', 'light.living_room_living_room', 'light.turn_off',
+        ran: today.subtract(const Duration(hours: 1))),
+    sched('Living Room Thermostat – 18° at 10:00 PM', '22:00:00', 'climate.living_room_living_room', 'climate.set_temperature',
+        data: {'temperature': 18}, days: ['sun', 'mon', 'tue', 'wed', 'thu'], ran: today.subtract(const Duration(hours: 2))),
+    sched('Living Room Tree – On at 5:00 PM', '17:00:00', 'switch.living_room_tree', 'switch.turn_on', on: false),
+    sched('Front Door – Lock at 11:00 PM', '23:00:00', 'lock.front_door', 'lock.lock', ran: today.subtract(const Duration(hours: 1))),
+    (
+      Ent('automation.movie_time', 'on', {
+        'id': '1701',
+        'friendly_name': 'Movie time',
+        'last_triggered': iso(lastSunday.add(const Duration(hours: 20, minutes: 5))),
+      }),
+      {
+        'id': '1701',
+        'alias': 'Movie time',
+        'triggers': [
+          {'trigger': 'state', 'entity_id': 'media_player.living_room_tv', 'to': 'playing'}
+        ],
+        'conditions': [
+          {'condition': 'state', 'entity_id': 'sun.sun', 'state': 'below_horizon'}
+        ],
+        'actions': [
+          {
+            'action': 'light.turn_on',
+            'target': {
+              'entity_id': ['light.living_room_living_room', 'light.kitchen_kitchen']
+            },
+            'data': {'brightness_pct': 15}
+          },
+          {
+            'action': 'switch.turn_off',
+            'target': {'entity_id': 'switch.living_room_tree'}
+          },
+        ],
+        'mode': 'single',
+      },
+    ),
+  ];
+}
+
+Finder _tile(String entityId) => find.byWidgetPredicate(
+    (w) => (w is LightTile && w.item.ent.id == entityId) || (w is ClimateTile && w.item.ent.id == entityId));
+
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 4; i++) {
+    await t.pump(const Duration(milliseconds: 250));
+  }
 }
 
 Prefs _prefs(String scene) => Prefs()
@@ -239,6 +328,149 @@ void main() {
   testWidgets('main floor', (t) async {
     final p = _prefs('lakeland');
     await _shot(t, 'main-floor', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'main_floor'));
+  });
+
+  testWidgets('panel automations', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'panel-automations', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'main_floor'),
+        then: () async {
+      await t.longPress(_tile('light.living_room_living_room'));
+    });
+  });
+
+  testWidgets('panel schedule', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'panel-schedule', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'main_floor'),
+        then: () async {
+      await t.longPress(_tile('light.living_room_living_room'));
+      await _settle(t);
+      await t.tap(find.text('On to 70% at 6:30 AM'));
+    });
+  });
+
+  testWidgets('panel new schedule', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'panel-new-schedule', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'main_floor'),
+        then: () async {
+      await t.longPress(_tile('climate.living_room_living_room'));
+      await _settle(t);
+      await t.tap(find.text('21° at 6:30 AM on weekdays'));
+    });
+  });
+
+  testWidgets('panel made in Home Assistant', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'panel-home-assistant', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'main_floor'),
+        then: () async {
+      await t.longPress(_tile('light.living_room_living_room'));
+      await _settle(t);
+      await t.tap(find.text('Movie time'));
+    });
+  });
+
+  testWidgets('lock panel on the clock', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'panel-lock', HomeScreen(prefs: p, ha: _house(p)), then: () async {
+      await t.longPress(find.byType(LockBadge));
+    });
+  });
+
+  testWidgets('panel controls', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'panel-controls', HomeScreen(prefs: p, ha: _house(p), startWithControls: true, floorId: 'main_floor'),
+        then: () async {
+      await t.longPress(_tile('light.living_room_living_room'));
+      await _settle(t);
+      await t.tap(find.text('Controls'));
+    });
+  });
+
+  test('schedules go to Home Assistant and come back the same', () {
+    final cases = [
+      Schedule(entity: 'light.kitchen', act: Act.on, minutes: 390, days: {1, 2, 3, 4, 5}, brightness: 70),
+      Schedule(entity: 'light.kitchen', act: Act.off, minutes: 1380),
+      Schedule(entity: 'switch.tree', act: Act.on, minutes: 1020, days: {6, 7}),
+      Schedule(entity: 'climate.office', act: Act.temp, minutes: 1320, temp: 18.5),
+      Schedule(entity: 'lock.front_door', act: Act.lock, minutes: 1380),
+      Schedule(entity: 'lock.front_door', act: Act.unlock, minutes: 420, days: {1}),
+    ];
+    for (final s in cases) {
+      final back = fromConfig(toConfig(s, 'x'));
+      expect(back, isNotNull, reason: '${s.entity} ${s.act}');
+      expect(back!.sameAs(s), isTrue, reason: '${s.entity} ${s.act}');
+    }
+    expect(toConfig(cases.first, 'x')['conditions'], [
+      {
+        'condition': 'time',
+        'weekday': ['mon', 'tue', 'wed', 'thu', 'fri']
+      }
+    ]);
+    expect(toConfig(cases[1], 'x')['conditions'], isEmpty);
+  });
+
+  test("reads Home Assistant's older format", () {
+    final s = fromConfig({
+      'alias': 'a',
+      'trigger': {'platform': 'time', 'at': '07:15'},
+      'action': [
+        {'service': 'light.turn_on', 'entity_id': 'light.kitchen', 'data': {'brightness_pct': 40}, 'metadata': {}}
+      ],
+    });
+    expect(s?.minutes, 435);
+    expect(s?.brightness, 40);
+    expect(s?.days.length, 7);
+  });
+
+  test('more than a schedule stays in Home Assistant', () {
+    Map<String, dynamic> timed(List<Map<String, dynamic>> actions) => {
+          'alias': 'm',
+          'triggers': [
+            {'trigger': 'time', 'at': '07:00:00'}
+          ],
+          'actions': actions,
+        };
+    expect(
+        fromConfig({
+          'alias': 'm',
+          'triggers': [
+            {'trigger': 'state', 'entity_id': 'x.y', 'to': 'on'}
+          ],
+          'actions': [
+            {'action': 'light.turn_on', 'target': {'entity_id': 'light.kitchen'}}
+          ],
+        }),
+        isNull);
+    expect(
+        fromConfig(timed([
+          {'action': 'light.turn_on', 'target': {'entity_id': 'light.kitchen'}},
+          {'action': 'light.turn_on', 'target': {'entity_id': 'light.office'}},
+        ])),
+        isNull);
+    expect(
+        fromConfig(timed([
+          {
+            'action': 'light.turn_on',
+            'target': {'entity_id': 'light.kitchen'},
+            'data': {'rgb_color': [255, 0, 0]}
+          },
+        ])),
+        isNull);
+    expect(
+        fromConfig(timed([
+          {'action': 'climate.turn_on', 'target': {'entity_id': 'climate.office'}},
+        ])),
+        isNull);
+  });
+
+  test('schedules in words', () {
+    final s = Schedule(entity: 'light.x', act: Act.on, minutes: 390, days: {1, 2, 3, 4, 5}, brightness: 70);
+    expect(sentence(s, 'Living Room Lights', false), 'On weekdays at 6:30 AM, turn the Living Room Lights on to 70%.');
+    expect(shortTitle(s, false), 'On to 70% at 6:30 AM');
+    s.name = autoName(s, 'Living Room Lights', false);
+    expect(displayName(s, 'Living Room Lights', false), 'On to 70% at 6:30 AM');
+    expect(daysShort({1, 3, 5}), 'Mon, Wed, Fri');
+    expect(sentence(Schedule(entity: 'lock.f', act: Act.lock, minutes: 1380, days: {6}), 'Front Door', true),
+        'On Saturdays at 23:00, lock the Front Door.');
   });
 
   testWidgets('up stairs', (t) async {

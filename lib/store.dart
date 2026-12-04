@@ -210,6 +210,21 @@ const _months = [
 /// "Fri"
 String shortDay(DateTime d) => _days[d.weekday - 1].substring(0, 3);
 
+/// "Friday"
+String dayName(DateTime d) => _days[d.weekday - 1];
+
+/// A time of day from minutes after midnight: "7:00 AM" or "07:00".
+String clockAt(int minutes, bool h24) {
+  final h = (minutes ~/ 60) % 24, m = minutes % 60;
+  final mm = m.toString().padLeft(2, '0');
+  if (h24) return '${h.toString().padLeft(2, '0')}:$mm';
+  return '${h % 12 == 0 ? 12 : h % 12}:$mm ${h < 12 ? 'AM' : 'PM'}';
+}
+
+/// Someone touched a screen pushed over the panel (the item panel), so the panel shouldn't
+/// go back to the clock or dim underneath it.
+final kTouched = ValueNotifier<int>(0);
+
 /// "Dec 19"
 String shortDate(DateTime d) => '${_months[d.month - 1].substring(0, 3)} ${d.day}';
 
