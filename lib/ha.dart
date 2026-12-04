@@ -792,6 +792,20 @@ class HaClient extends ChangeNotifier {
 
   // ---------------------------------------------------------------- what the panel shows
 
+  /// What the panel calls something, with its room: "Living Room Lights", "Front Door".
+  String labelOf(String entityId) {
+    for (final f in house()) {
+      for (final r in f.rooms) {
+        for (final i in r.items) {
+          if (i.ent.id != entityId) continue;
+          final room = r.area.name;
+          return i.name.toLowerCase().startsWith(room.toLowerCase()) ? i.name : '$room ${i.name}';
+        }
+      }
+    }
+    return prefs.names[entityId] ?? states[entityId]?.friendly ?? entityId;
+  }
+
   /// The room something is in ('' when it has none).
   String roomOf(String entityId) {
     final r = _reg[entityId];

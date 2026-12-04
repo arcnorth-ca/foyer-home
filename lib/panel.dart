@@ -179,7 +179,7 @@ class _PanelPageState extends State<_PanelPage> {
               colors: [Color(0xF0282F52), Color(0xF4131628)],
             ),
             border: Border.all(color: const Color(0x2EFFFFFF)),
-            boxShadow: const [BoxShadow(color: Color(0x8C000000), blurRadius: 60, offset: Offset(0, 24))],
+            boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 40, offset: Offset(0, 8))],
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(32),
@@ -231,7 +231,13 @@ class _PanelPageState extends State<_PanelPage> {
 
   Widget _main() {
     final e = ha.states[item.ent.id] ?? item.ent;
+    // schedules by time of day, then the ones made in Home Assistant
     final mine = ha.automationsFor(e.id);
+    int at(Automation a) {
+      final s = a.config == null ? null : fromConfig(a.config!);
+      return s?.minutes ?? 99999;
+    }
+    mine.sort((x, y) => at(x).compareTo(at(y)));
     return Column(key: const ValueKey('main'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _Header(item: item, ent: e, room: widget.room, ha: ha, onClose: _close),
       const SizedBox(height: 18),
@@ -624,7 +630,7 @@ class _AutomationView extends StatelessWidget {
     final st = ha.states[a.entityId];
     final on = st == null || st.state == 'on';
     final name = '${a.config?['alias'] ?? st?.friendly ?? 'Automation'}';
-    final touches = [for (final id in a.touches) ha.states[id]?.friendly ?? id]..sort();
+    final touches = [for (final id in a.touches) ha.labelOf(id)]..sort();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         _RoundIcon(icon: Icons.arrow_back_rounded, onTap: onBack),
