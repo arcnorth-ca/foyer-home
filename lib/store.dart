@@ -37,6 +37,9 @@ Future<bool> shareText(String subject, String text) async {
   }
 }
 
+/// The tablet's battery as last read (level 0-100, charging), for the clock; null until known.
+final ValueNotifier<(int, bool)?> kBattery = ValueNotifier(null);
+
 /// Battery level (0-100, -1 if unknown) and whether it's charging.
 Future<(int, bool)> batteryNow() async {
   try {
@@ -121,6 +124,7 @@ class Prefs extends ChangeNotifier {
 
   // Battery sensor in Home Assistant (for a smart-plug charging automation)
   bool reportBattery = true;
+  bool showBattery = true; // the tablet's battery on the clock, next to the weather
 
   // Your own tidy-ups: things hidden from the panel, and names you gave tiles
   Set<String> hidden = {};
@@ -192,6 +196,7 @@ class Prefs extends ChangeNotifier {
         'dimTo': dimTo,
         'dimLevel': dimLevel,
         'reportBattery': reportBattery,
+        'showBattery': showBattery,
         'hidden': hidden.toList(),
         'shown': shown.toList(),
         'names': names,
@@ -221,6 +226,7 @@ class Prefs extends ChangeNotifier {
     dimTo = (j['dimTo'] as num?)?.toInt() ?? dimTo;
     dimLevel = (j['dimLevel'] as num?)?.toInt() ?? dimLevel;
     reportBattery = j['reportBattery'] as bool? ?? reportBattery;
+    showBattery = j['showBattery'] as bool? ?? showBattery;
     hidden = {for (final e in (j['hidden'] as List? ?? const [])) '$e'};
     shown = {for (final e in (j['shown'] as List? ?? const [])) '$e'};
     names = {

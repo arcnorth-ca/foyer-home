@@ -4,6 +4,7 @@
 //
 //   flutter test test/screenshots_test.dart
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -18,6 +19,7 @@ import 'package:foyer_home/seasons.dart';
 import 'package:foyer_home/settings.dart';
 import 'package:foyer_home/setup.dart';
 import 'package:foyer_home/report.dart';
+import 'package:foyer_home/scenes.dart';
 import 'package:foyer_home/store.dart';
 import 'package:foyer_home/tiles.dart';
 import 'package:foyer_home/update.dart';
@@ -359,9 +361,10 @@ Prefs _prefs(String scene) => Prefs()
 
 final _key = GlobalKey();
 
-Future<void> _shot(WidgetTester tester, String name, Widget screen, {Future<void> Function()? then}) async {
-  tester.view.physicalSize = const Size(2000, 1200);
-  tester.view.devicePixelRatio = 1.5;
+Future<void> _shot(WidgetTester tester, String name, Widget screen,
+    {Future<void> Function()? then, Size size = const Size(2000, 1200), double dpr = 1.5}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = dpr;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(RepaintBoundary(
     key: _key,
@@ -384,7 +387,7 @@ Future<void> _shot(WidgetTester tester, String name, Widget screen, {Future<void
   }
   final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(_key));
   final png = await tester.runAsync(() async {
-    final img = await boundary.toImage(pixelRatio: 1.5);
+    final img = await boundary.toImage(pixelRatio: dpr);
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
     return data!.buffer.asUint8List();
   });
@@ -398,12 +401,15 @@ void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await _fonts();
+    kBattery.value = (82, false); // the tablet's battery, top left on the clock
   });
 
   testWidgets('clock', (t) async {
     final p = _prefs('lakeland');
     kUpdate.value = UpdateInfo('1.1.1', '', '', 0);
     addTearDown(() => kUpdate.value = null);
+    kBattery.value = (76, true); // charging
+    addTearDown(() => kBattery.value = (82, false));
     await _shot(t, 'clock', HomeScreen(prefs: p, ha: _house(p)));
   });
 
@@ -513,6 +519,11 @@ void main() {
       await t.tap(find.descendant(of: find.byType(PinPad), matching: find.text('1')));
       await t.tap(find.descendant(of: find.byType(PinPad), matching: find.text('2')));
     });
+  });
+
+  testWidgets('battery off', (t) async {
+    final p = _prefs('matterhorn')..showBattery = false;
+    await _shot(t, 'clock-no-battery', HomeScreen(prefs: p, ha: _house(p)));
   });
 
   testWidgets('settings pin', (t) async {
@@ -704,6 +715,8 @@ void main() {
   testWidgets('night clock', (t) async {
     final p = _prefs('badlands')..forecast = 'hourly';
     // unlocked with a low battery (the red badge), during a Hilo challenge, with the hourly forecast
+    kBattery.value = (14, false); // and the tablet's battery low too
+    addTearDown(() => kBattery.value = (82, false));
     await _shot(t, 'clock-night', HomeScreen(prefs: p, ha: _house(p, locked: false, battery: 15, hilo: 'reduction')));
   });
 
@@ -712,6 +725,64 @@ void main() {
     kSeasonPreview.value = Season.christmas;
     addTearDown(() => kSeasonPreview.value = null);
     await _shot(t, 'clock-christmas', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
+  test('the clock fits under the greeting, on the screen, and the scenery tucks in only a little', () {
+    for (final sc in kPhotoScenes.values) {
+      for (final minTop in [60.0, 100.0, 178.0]) {
+        for (final maxSize in [400.0, 330.0, 220.0]) {
+          final c = placeClock(sc, minTop: minTop, maxSize: maxSize);
+          final what = '${sc.name}, below $minTop, at most $maxSize';
+          expect(c.size, lessThanOrEqualTo(maxSize + 0.01), reason: what);
+          expect(clockTop(c.size, c.baseline), greaterThanOrEqualTo(minTop - 0.01), reason: what);
+          expect(c.baseline, lessThanOrEqualTo(kLowestClock + 0.01), reason: what);
+          if (c.front) expect(c.baseline, lessThanOrEqualTo(min(max(sc.depth, sc.baseline), kLowestClock) + 0.01), reason: what);
+          // never much smaller than the screen allows, on a landscape tablet
+          if (maxSize == 400 && minTop <= 100) expect(c.size, greaterThanOrEqualTo(360), reason: what);
+        }
+      }
+    }
+    // at Christmas the badlands' rock goes behind the clock rather than the clock shrinking
+    final xmas = placeClock(kPhotoScenes['badlands']!, minTop: 178, maxSize: 400);
+    expect(xmas.front, isFalse);
+    expect(xmas.size, 400);
+  });
+
+  // 1.4: every scene, so the clock can be checked on each photo
+  for (final name in kSceneOrder) {
+    testWidgets('scene $name', (t) async {
+      final p = _prefs(name);
+      await _shot(t, 'scene-$name', HomeScreen(prefs: p, ha: _house(p)));
+    });
+  }
+
+  testWidgets('christmas on the lake (the clock slides down under the lights)', (t) async {
+    final p = _prefs('lakeland');
+    kSeasonPreview.value = Season.christmas;
+    addTearDown(() => kSeasonPreview.value = null);
+    await _shot(t, 'scene-christmas-lakeland', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
+  testWidgets('christmas in the badlands (the rock goes behind)', (t) async {
+    final p = _prefs('badlands')..forecastSide = 'left';
+    kSeasonPreview.value = Season.christmas;
+    addTearDown(() => kSeasonPreview.value = null);
+    await _shot(t, 'scene-christmas-badlands', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
+  testWidgets('portrait', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'scene-portrait', HomeScreen(prefs: p, ha: _house(p)), size: const Size(1200, 2000));
+  });
+
+  testWidgets('portrait, forecast under the time', (t) async {
+    final p = _prefs('volcano')..forecastSide = 'under';
+    await _shot(t, 'scene-portrait-under', HomeScreen(prefs: p, ha: _house(p)), size: const Size(1200, 2000));
+  });
+
+  testWidgets('a 4:3 tablet, 24-hour clock', (t) async {
+    final p = _prefs('badlands')..clock24 = true;
+    await _shot(t, 'scene-4x3', HomeScreen(prefs: p, ha: _house(p)), size: const Size(2048, 1536), dpr: 2);
   });
 
   testWidgets('settings', (t) async {
@@ -728,6 +799,11 @@ void main() {
       kVersion.value = '';
     });
     await _shot(t, 'settings-updates', SettingsScreen(prefs: p, ha: _house(p), topic: SettingsScreen.updatesTopic));
+  });
+
+  testWidgets('settings tablet', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'settings-tablet', SettingsScreen(prefs: p, ha: _house(p), topic: 3));
   });
 
   testWidgets('settings panel', (t) async {

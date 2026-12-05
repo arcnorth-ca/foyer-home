@@ -4,6 +4,7 @@
 //   the controls (floor tabs, filters, and a glass card per room), shown when you touch it.
 // Untouched for a while, it goes back to the clock; at night the clock dims itself.
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'glass.dart';
@@ -34,7 +35,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _controls = false;
   String? _floorId;
   Kind? _filter;
-  Timer? _idle, _minute, _battery, _firstBattery;
+  Timer? _idle, _minute, _battery, _firstBattery, _batteryLook;
   bool _dimmed = false;
   bool _sleep = false; // the moon button: dim until touched
   DateTime _awakeUntil = DateTime.now();
@@ -54,6 +55,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _minute = Timer.periodic(const Duration(seconds: 30), (_) => _applyDim());
     _battery = Timer.periodic(const Duration(minutes: 2), (_) => _sendBattery());
     _firstBattery = Timer(const Duration(seconds: 8), _sendBattery);
+    // the battery on the clock: read now, then every minute (plugging in shows within a minute)
+    _readBattery();
+    _batteryLook = Timer.periodic(const Duration(minutes: 1), (_) => _readBattery());
     _awakeUntil = DateTime.now().add(const Duration(minutes: 1));
     kTouched.addListener(_touchedOver);
   }
@@ -67,7 +71,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     kTouched.removeListener(_touchedOver);
     WidgetsBinding.instance.removeObserver(this);
-    for (final t in [_idle, _minute, _battery, _firstBattery]) {
+    for (final t in [_idle, _minute, _battery, _firstBattery, _batteryLook]) {
       t?.cancel();
     }
     super.dispose();
@@ -77,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ha.retryNow();
+      _readBattery();
       _touched();
     }
   }
@@ -125,10 +130,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _applyDim();
   }
 
+  Future<void> _readBattery() async {
+    final (lvl, ch) = await batteryNow();
+    if (lvl >= 0) kBattery.value = (lvl, ch);
+  }
+
   Future<void> _sendBattery() async {
     if (!p.reportBattery || !p.configured) return;
     final (lvl, ch) = await batteryNow();
     if (lvl < 0) return;
+    kBattery.value = (lvl, ch);
     final now = DateTime.now();
     if (lvl == _batLevel && ch == _batCharging && now.difference(_batSent).inMinutes < 10) return;
     _batLevel = lvl;
@@ -154,7 +165,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge([p, ha, kSeasonPreview, kUpdate, kWeatherPreview]),
+        animation: Listenable.merge([p, ha, kSeasonPreview, kUpdate, kWeatherPreview, kBattery]),
         builder: (context, _) {
           final house = ha.house();
           final floor = _pick(house);
@@ -186,6 +197,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   clock: !_controls,
                   clock24: p.clock24,
                   sun: ha.sun,
+                  // the date starts under the greeting and the pills (lower at Christmas, under
+                  // the lights), and the digits stay clear of the forecast down the side
+                  topClear: MediaQuery.paddingOf(context).top + 24 + (season == Season.christmas ? 58 : 0) + 52,
+                  sideClear: MediaQuery.paddingOf(context).horizontal / 2 +
+                      (p.forecastSide != 'under' && forecastNow(ha).isNotEmpty ? 36 + 92 + 16 : 36),
                   below: p.forecastSide == 'under' && forecastNow(ha).isNotEmpty
                       ? ForecastRow(items: forecastNow(ha), hourly: p.forecast == 'hourly', h24: p.clock24)
                       : null,
@@ -368,6 +384,7 @@ class _Clockface extends StatelessWidget {
     // the forecast down the left takes the update note's place, so that moves top right
     final railLeft = side == 'left' && forecast.isNotEmpty;
     final line = weatherLine(ha);
+    final battery = prefs.showBattery ? kBattery.value : null;
     final lightsOn = house.fold<int>(0, (a, f) => a + f.lightsOn);
     final temps = [for (final f in house) if (f.temp != null) f.temp!];
     final inside = temps.isEmpty ? null : temps.reduce((a, b) => a + b) / temps.length;
@@ -379,47 +396,66 @@ class _Clockface extends StatelessWidget {
         child: Stack(children: [
           // a tap on the scenery opens the controls
           Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onFloor(null))),
+          // the greeting and the weather on the left, the pill (inside, lights, the tablet's battery)
+          // on the right; on a narrow (portrait) screen the left side shrinks rather than run into it
           Positioned(
-            top: 4 + drop,
+            top: drop,
             left: 0,
-            child: MinuteBuilder(
-              builder: (now) => Row(mainAxisSize: MainAxisSize.min, children: [
-                SeasonGreeting(season: season, fallback: greeting(now), style: ts(26, shadows: kShadow)),
-                if (line.isNotEmpty) ...[
-                  Text('  ·  ', style: ts(26, color: kSoft, shadows: kShadow)),
-                  Icon(weatherIcon(w!.state), color: Colors.white, size: 26, shadows: kShadow),
-                  const SizedBox(width: 8),
-                  Text(line, style: ts(26, shadows: kShadow)),
-                ],
-              ]),
-            ),
-          ),
-          if (inside != null || lightsOn > 0)
-            Positioned(
-              top: drop,
-              right: 0,
-              child: Press(
-                onTap: () => onFloor(null),
-                child: Glass(
-                  radius: 999,
-                  blur: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (inside != null) ...[
-                      Text('INSIDE', style: ts(13, weight: FontWeight.w600, color: kSoft)),
-                      const SizedBox(width: 8),
-                      Text('${deg(inside)}°', style: ts(20, weight: FontWeight.w700)),
-                    ],
-                    if (inside != null && lightsOn > 0) Text('   ·   ', style: ts(18, color: kSoft)),
-                    if (lightsOn > 0) ...[
-                      const Icon(Icons.lightbulb, color: kWarm, size: 20),
-                      const SizedBox(width: 6),
-                      Text('$lightsOn on', style: ts(20, weight: FontWeight.w700)),
-                    ],
-                  ]),
+            right: 0,
+            child: Row(children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: MinuteBuilder(
+                      builder: (now) => Row(mainAxisSize: MainAxisSize.min, children: [
+                        SeasonGreeting(season: season, fallback: greeting(now), style: ts(26, shadows: kShadow)),
+                        if (line.isNotEmpty) ...[
+                          Text('  ·  ', style: ts(26, color: kSoft, shadows: kShadow)),
+                          Icon(weatherIcon(w!.state), color: Colors.white, size: 26, shadows: kShadow),
+                          const SizedBox(width: 8),
+                          Text(line, style: ts(26, shadows: kShadow)),
+                        ],
+                      ]),
+                    ),
+                  ),
                 ),
               ),
-            ),
+              if (inside != null || lightsOn > 0 || battery != null) ...[
+                const SizedBox(width: 16),
+                Press(
+                  onTap: () => onFloor(null),
+                  child: Glass(
+                    radius: 999,
+                    blur: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (inside != null) ...[
+                        Text('INSIDE', style: ts(13, weight: FontWeight.w600, color: kSoft)),
+                        const SizedBox(width: 8),
+                        Text('${deg(inside)}°', style: ts(20, weight: FontWeight.w700)),
+                      ],
+                      if (inside != null && lightsOn > 0) Text('   ·   ', style: ts(18, color: kSoft)),
+                      if (lightsOn > 0) ...[
+                        const Icon(Icons.lightbulb, color: kWarm, size: 20),
+                        const SizedBox(width: 6),
+                        Text('$lightsOn on', style: ts(20, weight: FontWeight.w700)),
+                      ],
+                      // the tablet's battery (Settings → Tablet turns it off)
+                      if (battery != null) ...[
+                        if (inside != null || lightsOn > 0) Text('   ·   ', style: ts(18, color: kSoft)),
+                        BatteryGlyph(level: battery.$1, charging: battery.$2, height: 15),
+                        const SizedBox(width: 7),
+                        Text('${battery.$1}%', style: ts(20, weight: FontWeight.w700)),
+                      ],
+                    ]),
+                  ),
+                ),
+              ],
+            ]),
+          ),
           if (forecast.isNotEmpty && side != 'under')
             Positioned(
               top: drop + 72,
@@ -1101,4 +1137,81 @@ void toast(BuildContext context, String text) {
   );
   overlay.insert(entry);
   Timer(const Duration(milliseconds: 2200), entry.remove);
+}
+
+/// The tablet's battery, drawn like the iPhone's: a little outlined battery filled to its level,
+/// green while charging (with a bolt), red at 20% and under.
+class BatteryGlyph extends StatelessWidget {
+  const BatteryGlyph({super.key, required this.level, required this.charging, this.height = 19});
+  final int level;
+  final bool charging;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: height * 2,
+        height: height,
+        child: CustomPaint(painter: _BatteryPainter(level.clamp(0, 100) / 100, charging)),
+      );
+}
+
+class _BatteryPainter extends CustomPainter {
+  _BatteryPainter(this.level, this.charging);
+  final double level;
+  final bool charging;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final u = size.height / 19; // drawn at 19 tall, scaled
+    canvas.save();
+    canvas.scale(u);
+    final sz = size / u;
+    final body = RRect.fromRectAndRadius(Rect.fromLTWH(1, 1, sz.width - 6, sz.height - 2), const Radius.circular(5));
+    final tip = RRect.fromRectAndRadius(Rect.fromLTWH(sz.width - 4, sz.height / 2 - 3.5, 3, 7), const Radius.circular(1.5));
+    // a soft shadow, as the text beside it has
+    final shadow = Paint()
+      ..color = const Color(0x59000000)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+    canvas.drawRRect(body.shift(const Offset(0, 1)), shadow);
+    canvas.drawRRect(body, Paint()..color = const Color(0x26FFFFFF));
+    canvas.drawRRect(
+        body,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = const Color(0xCCFFFFFF));
+    canvas.drawRRect(tip, Paint()..color = const Color(0xCCFFFFFF));
+    final color = charging ? kLocked : (level <= 0.2 ? kUnlocked : Colors.white);
+    final inner = body.deflate(3);
+    final w = max(inner.width * level, level > 0 ? 3.0 : 0.0);
+    if (w > 0) {
+      canvas.save();
+      canvas.clipRRect(inner);
+      canvas.drawRect(Rect.fromLTWH(inner.left, inner.top, w, inner.height), Paint()..color = color);
+      canvas.restore();
+    }
+    if (charging) {
+      // a bolt across the middle, cut out of the fill
+      final c = body.center;
+      final bolt = Path()
+        ..moveTo(c.dx + 1.5, c.dy - 7)
+        ..lineTo(c.dx - 4, c.dy + 1)
+        ..lineTo(c.dx - 0.5, c.dy + 1)
+        ..lineTo(c.dx - 1.5, c.dy + 7)
+        ..lineTo(c.dx + 4, c.dy - 1)
+        ..lineTo(c.dx + 0.5, c.dy - 1)
+        ..close();
+      canvas.drawPath(bolt, Paint()..color = Colors.white);
+      canvas.drawPath(
+          bolt,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1
+            ..color = const Color(0x66000000));
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_BatteryPainter old) => old.level != level || old.charging != charging;
 }
