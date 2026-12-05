@@ -396,8 +396,8 @@ class _Clockface extends StatelessWidget {
         child: Stack(children: [
           // a tap on the scenery opens the controls
           Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onFloor(null))),
-          // the greeting, the weather and the battery on the left, the pill on the right; on a
-          // narrow (portrait) screen the left side shrinks a little rather than run into the pill
+          // the greeting and the weather on the left, the pill (inside, lights, the tablet's battery)
+          // on the right; on a narrow (portrait) screen the left side shrinks rather than run into it
           Positioned(
             top: drop,
             left: 0,
@@ -418,19 +418,12 @@ class _Clockface extends StatelessWidget {
                           const SizedBox(width: 8),
                           Text(line, style: ts(26, shadows: kShadow)),
                         ],
-                        // the tablet's battery (Settings → Tablet turns it off)
-                        if (battery != null) ...[
-                          Text('  ·  ', style: ts(26, color: kSoft, shadows: kShadow)),
-                          BatteryGlyph(level: battery.$1, charging: battery.$2),
-                          const SizedBox(width: 8),
-                          Text('${battery.$1}%', style: ts(26, shadows: kShadow)),
-                        ],
                       ]),
                     ),
                   ),
                 ),
               ),
-              if (inside != null || lightsOn > 0) ...[
+              if (inside != null || lightsOn > 0 || battery != null) ...[
                 const SizedBox(width: 16),
                 Press(
                   onTap: () => onFloor(null),
@@ -449,6 +442,13 @@ class _Clockface extends StatelessWidget {
                         const Icon(Icons.lightbulb, color: kWarm, size: 20),
                         const SizedBox(width: 6),
                         Text('$lightsOn on', style: ts(20, weight: FontWeight.w700)),
+                      ],
+                      // the tablet's battery (Settings → Tablet turns it off)
+                      if (battery != null) ...[
+                        if (inside != null || lightsOn > 0) Text('   ·   ', style: ts(18, color: kSoft)),
+                        BatteryGlyph(level: battery.$1, charging: battery.$2, height: 15),
+                        const SizedBox(width: 7),
+                        Text('${battery.$1}%', style: ts(20, weight: FontWeight.w700)),
                       ],
                     ]),
                   ),
@@ -1142,14 +1142,15 @@ void toast(BuildContext context, String text) {
 /// The tablet's battery, drawn like the iPhone's: a little outlined battery filled to its level,
 /// green while charging (with a bolt), red at 20% and under.
 class BatteryGlyph extends StatelessWidget {
-  const BatteryGlyph({super.key, required this.level, required this.charging});
+  const BatteryGlyph({super.key, required this.level, required this.charging, this.height = 19});
   final int level;
   final bool charging;
+  final double height;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 38,
-        height: 19,
+        width: height * 2,
+        height: height,
         child: CustomPaint(painter: _BatteryPainter(level.clamp(0, 100) / 100, charging)),
       );
 }
@@ -1161,8 +1162,12 @@ class _BatteryPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final body = RRect.fromRectAndRadius(Rect.fromLTWH(1, 1, size.width - 6, size.height - 2), const Radius.circular(5));
-    final tip = RRect.fromRectAndRadius(Rect.fromLTWH(size.width - 4, size.height / 2 - 3.5, 3, 7), const Radius.circular(1.5));
+    final u = size.height / 19; // drawn at 19 tall, scaled
+    canvas.save();
+    canvas.scale(u);
+    final sz = size / u;
+    final body = RRect.fromRectAndRadius(Rect.fromLTWH(1, 1, sz.width - 6, sz.height - 2), const Radius.circular(5));
+    final tip = RRect.fromRectAndRadius(Rect.fromLTWH(sz.width - 4, sz.height / 2 - 3.5, 3, 7), const Radius.circular(1.5));
     // a soft shadow, as the text beside it has
     final shadow = Paint()
       ..color = const Color(0x59000000)
@@ -1204,6 +1209,7 @@ class _BatteryPainter extends CustomPainter {
             ..strokeWidth = 1
             ..color = const Color(0x66000000));
     }
+    canvas.restore();
   }
 
   @override

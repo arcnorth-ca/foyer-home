@@ -412,7 +412,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SettingRow(
           icon: Icons.battery_std_outlined,
           title: 'Battery on the clock',
-          subtitle: "The tablet's battery, top left beside the weather",
+          subtitle: "The tablet's battery, top right beside the inside temperature",
           trailing: Switch(value: p.showBattery, onChanged: (v) => p.save((x) => x.showBattery = v)),
           onTap: () => p.save((x) => x.showBattery = !x.showBattery),
         ),

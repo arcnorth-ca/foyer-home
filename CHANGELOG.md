@@ -15,7 +15,7 @@
   clear of the forecast down the side; the forecast under the time shrinks with it.
 
 **Added**
-- **The tablet's battery on the clock**, top left beside the weather, drawn like an iPhone's:
+- **The tablet's battery on the clock**, top right beside the inside temperature, drawn like an iPhone's:
   green with a bolt while charging, red at 20% and under. Settings → Tablet → "Battery on the
   clock" turns it off.
 
