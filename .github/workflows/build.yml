@@ -38,6 +38,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # A release tagged on code that isn't that version yet (v1.3 and v1.4 were tagged on dev
+      # before their work was merged) would ship an update with nothing in it: stop it here.
+      - name: Check the release matches the code
+        if: github.event.release.tag_name != '' || inputs.release != ''
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.release }}
+        run: |
+          WANT="$(cat VERSION)"; GOT="${TAG#v}"
+          if [ "$GOT" != "$WANT" ] && [ "$GOT.0" != "$WANT" ]; then
+            echo "::error::Release $TAG was made on code that is version $WANT (the VERSION file), so it doesn't have $GOT's changes. Delete this release and make it again on the branch that has $GOT (dev, once it's merged)."
+            exit 1
+          fi
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

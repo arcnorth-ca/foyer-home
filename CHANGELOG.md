@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+The v1.4 release was made before 1.4 was merged, so it had none of it. 1.4.1 is the real 1.4:
+everything below. Releases now stop with an error if they're made on code that isn't that
+version yet.
+
 ## 1.4.0
 
 **The clock, on every photo**
