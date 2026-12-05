@@ -396,54 +396,66 @@ class _Clockface extends StatelessWidget {
         child: Stack(children: [
           // a tap on the scenery opens the controls
           Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onFloor(null))),
+          // the greeting, the weather and the battery on the left, the pill on the right; on a
+          // narrow (portrait) screen the left side shrinks a little rather than run into the pill
           Positioned(
-            top: 4 + drop,
+            top: drop,
             left: 0,
-            child: MinuteBuilder(
-              builder: (now) => Row(mainAxisSize: MainAxisSize.min, children: [
-                SeasonGreeting(season: season, fallback: greeting(now), style: ts(26, shadows: kShadow)),
-                if (line.isNotEmpty) ...[
-                  Text('  ·  ', style: ts(26, color: kSoft, shadows: kShadow)),
-                  Icon(weatherIcon(w!.state), color: Colors.white, size: 26, shadows: kShadow),
-                  const SizedBox(width: 8),
-                  Text(line, style: ts(26, shadows: kShadow)),
-                ],
-                // the tablet's battery (Settings → Tablet turns it off)
-                if (battery != null) ...[
-                  Text('  ·  ', style: ts(26, color: kSoft, shadows: kShadow)),
-                  BatteryGlyph(level: battery.$1, charging: battery.$2),
-                  const SizedBox(width: 8),
-                  Text('${battery.$1}%', style: ts(26, shadows: kShadow)),
-                ],
-              ]),
-            ),
-          ),
-          if (inside != null || lightsOn > 0)
-            Positioned(
-              top: drop,
-              right: 0,
-              child: Press(
-                onTap: () => onFloor(null),
-                child: Glass(
-                  radius: 999,
-                  blur: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (inside != null) ...[
-                      Text('INSIDE', style: ts(13, weight: FontWeight.w600, color: kSoft)),
-                      const SizedBox(width: 8),
-                      Text('${deg(inside)}°', style: ts(20, weight: FontWeight.w700)),
-                    ],
-                    if (inside != null && lightsOn > 0) Text('   ·   ', style: ts(18, color: kSoft)),
-                    if (lightsOn > 0) ...[
-                      const Icon(Icons.lightbulb, color: kWarm, size: 20),
-                      const SizedBox(width: 6),
-                      Text('$lightsOn on', style: ts(20, weight: FontWeight.w700)),
-                    ],
-                  ]),
+            right: 0,
+            child: Row(children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: MinuteBuilder(
+                      builder: (now) => Row(mainAxisSize: MainAxisSize.min, children: [
+                        SeasonGreeting(season: season, fallback: greeting(now), style: ts(26, shadows: kShadow)),
+                        if (line.isNotEmpty) ...[
+                          Text('  ·  ', style: ts(26, color: kSoft, shadows: kShadow)),
+                          Icon(weatherIcon(w!.state), color: Colors.white, size: 26, shadows: kShadow),
+                          const SizedBox(width: 8),
+                          Text(line, style: ts(26, shadows: kShadow)),
+                        ],
+                        // the tablet's battery (Settings → Tablet turns it off)
+                        if (battery != null) ...[
+                          Text('  ·  ', style: ts(26, color: kSoft, shadows: kShadow)),
+                          BatteryGlyph(level: battery.$1, charging: battery.$2),
+                          const SizedBox(width: 8),
+                          Text('${battery.$1}%', style: ts(26, shadows: kShadow)),
+                        ],
+                      ]),
+                    ),
+                  ),
                 ),
               ),
-            ),
+              if (inside != null || lightsOn > 0) ...[
+                const SizedBox(width: 16),
+                Press(
+                  onTap: () => onFloor(null),
+                  child: Glass(
+                    radius: 999,
+                    blur: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (inside != null) ...[
+                        Text('INSIDE', style: ts(13, weight: FontWeight.w600, color: kSoft)),
+                        const SizedBox(width: 8),
+                        Text('${deg(inside)}°', style: ts(20, weight: FontWeight.w700)),
+                      ],
+                      if (inside != null && lightsOn > 0) Text('   ·   ', style: ts(18, color: kSoft)),
+                      if (lightsOn > 0) ...[
+                        const Icon(Icons.lightbulb, color: kWarm, size: 20),
+                        const SizedBox(width: 6),
+                        Text('$lightsOn on', style: ts(20, weight: FontWeight.w700)),
+                      ],
+                    ]),
+                  ),
+                ),
+              ],
+            ]),
+          ),
           if (forecast.isNotEmpty && side != 'under')
             Positioned(
               top: drop + 72,
