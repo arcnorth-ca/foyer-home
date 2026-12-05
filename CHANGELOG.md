@@ -3,6 +3,10 @@
 ## 1.3.0
 
 **Added**
+- **Weather on the background**, from Foyer TV: when Home Assistant's weather says it's raining,
+  pouring, stormy, snowing, sleeting or foggy, the clock's scenery shows it too (rain, heavier
+  rain, rain with soft lightning flashes, snow, sleet, drifting mist). Settings → Panel turns it
+  off and lets you try each one. It doesn't snow twice at Christmas.
 - **A PIN.** Settings → PIN: an optional 4-digit PIN, and what asks for it: unlocking doors,
   opening Settings, changing automations (saving, deleting, switching them on and off, running
   them). Locking never asks. After the right PIN, Settings and automations stay open for a

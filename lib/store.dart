@@ -102,6 +102,7 @@ class Prefs extends ChangeNotifier {
   bool seasonal = true; // Foyer TV's holidays, the week around each day
   String forecast = 'daily'; // on the clock: daily, hourly, off
   String forecastSide = 'right'; // right, left, or under (directly under the time)
+  bool weatherFx = true; // rain, snow, fog… over the scenery when it's like that outside
   String pin = ''; // 4 digits, or '' for none
   bool pinUnlock = true; // ask for it to unlock doors
   bool pinSettings = true; // … to open Settings
@@ -178,6 +179,7 @@ class Prefs extends ChangeNotifier {
         'seasonal': seasonal,
         'forecast': forecast,
         'forecastSide': forecastSide,
+        'weatherFx': weatherFx,
         'pin': pin,
         'pinUnlock': pinUnlock,
         'pinSettings': pinSettings,
@@ -206,6 +208,7 @@ class Prefs extends ChangeNotifier {
     seasonal = j['seasonal'] as bool? ?? seasonal;
     forecast = j['forecast'] as String? ?? forecast;
     forecastSide = j['forecastSide'] as String? ?? forecastSide;
+    weatherFx = j['weatherFx'] as bool? ?? weatherFx;
     pin = j['pin'] as String? ?? pin;
     pinUnlock = j['pinUnlock'] as bool? ?? pinUnlock;
     pinSettings = j['pinSettings'] as bool? ?? pinSettings;

@@ -15,6 +15,7 @@ import 'seasons.dart';
 import 'settings.dart';
 import 'store.dart';
 import 'tiles.dart';
+import 'weatherfx.dart';
 import 'update.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -153,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge([p, ha, kSeasonPreview, kUpdate]),
+        animation: Listenable.merge([p, ha, kSeasonPreview, kUpdate, kWeatherPreview]),
         builder: (context, _) {
           final house = ha.house();
           final floor = _pick(house);
@@ -190,6 +191,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       : null,
                 ),
               ),
+              // the weather outside over the scenery on the clock: rain, snow, fog… (Christmas
+              // already snows, so it doesn't snow twice)
+              Builder(builder: (context) {
+                var fx = activeFx(p, ha);
+                if (fx == FxKind.snow && season == Season.christmas && kWeatherPreview.value == null) fx = FxKind.none;
+                return TickerMode(
+                  enabled: !_controls,
+                  child: AnimatedOpacity(
+                    opacity: _controls ? 0 : 1,
+                    duration: const Duration(milliseconds: 350),
+                    child: WeatherFx(kind: fx),
+                  ),
+                );
+              }),
               // holiday snow, lights, hearts… over the scenery on the clock (paused behind the controls)
               if (season != Season.none)
                 TickerMode(

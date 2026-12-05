@@ -11,6 +11,7 @@ import 'seasons.dart';
 import 'store.dart';
 import 'tiles.dart';
 import 'update.dart';
+import 'weatherfx.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.prefs, required this.ha, this.topic = 0});
@@ -61,7 +62,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         body: NightBackdrop(
           child: SafeArea(
             child: AnimatedBuilder(
-              animation: Listenable.merge([p, ha, kSeasonPreview, kUpdate, kVersion]),
+              animation: Listenable.merge([p, ha, kSeasonPreview, kUpdate, kVersion, kWeatherPreview]),
               builder: (context, _) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 SizedBox(
                   width: 360,
@@ -267,7 +268,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
         trailing: Switch(value: p.hilo, onChanged: (v) => p.save((x) => x.hilo = v)),
         onTap: () => p.save((x) => x.hilo = !x.hilo),
       ),
+      ..._weather(context),
       ..._holidays(context),
+    ];
+  }
+
+  List<Widget> _weather(BuildContext context) {
+    final preview = kWeatherPreview.value;
+    final now = fxFor(ha.weather?.state);
+    return [
+      SettingRow(
+        icon: Icons.thunderstorm_outlined,
+        title: 'Weather on the background',
+        subtitle: ha.weather == null
+            ? 'Rain, snow or fog over the scenery when it is outside, once Home Assistant has a weather integration'
+            : (now == FxKind.none
+                ? "Rain, snow, thunderstorms or fog over the scenery when it's like that outside"
+                : "It's ${kFxNames[now]!.toLowerCase()} outside, so that's on the clock now"),
+        trailing: Switch(value: p.weatherFx, onChanged: (v) => p.save((x) => x.weatherFx = v)),
+        onTap: () => p.save((x) => x.weatherFx = !x.weatherFx),
+      ),
+      SettingRow(
+        icon: Icons.water_drop_outlined,
+        title: 'Try the weather',
+        subtitle: 'Shows it on the clock until you pick Off (not kept after a restart)',
+        value: preview == null ? 'Off' : kFxNames[preview],
+        onTap: () async {
+          final v = await choose<String>(context, 'Try the weather', [
+            ('off', 'Off'),
+            for (final e in kFxNames.entries) (e.key.name, e.value),
+          ], preview?.name ?? 'off');
+          if (v == null) return;
+          kWeatherPreview.value = v == 'off' ? null : FxKind.values.byName(v);
+        },
+      ),
     ];
   }
 

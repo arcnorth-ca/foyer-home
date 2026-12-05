@@ -21,6 +21,7 @@ import 'package:foyer_home/report.dart';
 import 'package:foyer_home/store.dart';
 import 'package:foyer_home/tiles.dart';
 import 'package:foyer_home/update.dart';
+import 'package:foyer_home/weatherfx.dart';
 
 Future<void> _fonts() async {
   final jakarta = FontLoader('PlusJakartaSans');
@@ -476,6 +477,31 @@ void main() {
       await _settle(t);
       await t.tap(find.text('Controls'));
     });
+  });
+
+  testWidgets('rain on the clock', (t) async {
+    final p = _prefs('lakeland');
+    kWeatherPreview.value = FxKind.rain;
+    addTearDown(() => kWeatherPreview.value = null);
+    await _shot(t, 'clock-rain', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
+  testWidgets('snow on the clock', (t) async {
+    final p = _prefs('matterhorn');
+    kWeatherPreview.value = FxKind.snow;
+    addTearDown(() => kWeatherPreview.value = null);
+    await _shot(t, 'clock-snow', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
+  test("Home Assistant's weather picks the effect", () {
+    expect(fxFor('rainy'), FxKind.rain);
+    expect(fxFor('pouring'), FxKind.pour);
+    expect(fxFor('lightning-rainy'), FxKind.storm);
+    expect(fxFor('snowy'), FxKind.snow);
+    expect(fxFor('snowy-rainy'), FxKind.sleet);
+    expect(fxFor('fog'), FxKind.fog);
+    expect(fxFor('sunny'), FxKind.none);
+    expect(fxFor(null), FxKind.none);
   });
 
   testWidgets('pin to unlock', (t) async {
