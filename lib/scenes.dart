@@ -46,7 +46,7 @@ const double kLowestClock = 600;
 // Plus Jakarta Sans Bold, per point of size: the digits' height, and their bottom from the top of
 // the line (height 1.0).
 const double _kCap = 0.7725;
-const double _kBottom = 0.835;
+const double _kBottom = 0.912; // measured on the screenshots (Flutter puts the glyphs lower than the font tools do)
 
 /// How much the date and its gap take above the digits, for a clock of [size].
 double _dateRoom(double size) => 78 * _dateScale(size);

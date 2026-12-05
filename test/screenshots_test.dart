@@ -401,12 +401,15 @@ void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await _fonts();
+    kBattery.value = (82, false); // the tablet's battery, top left on the clock
   });
 
   testWidgets('clock', (t) async {
     final p = _prefs('lakeland');
     kUpdate.value = UpdateInfo('1.1.1', '', '', 0);
     addTearDown(() => kUpdate.value = null);
+    kBattery.value = (76, true); // charging
+    addTearDown(() => kBattery.value = (82, false));
     await _shot(t, 'clock', HomeScreen(prefs: p, ha: _house(p)));
   });
 
@@ -516,6 +519,11 @@ void main() {
       await t.tap(find.descendant(of: find.byType(PinPad), matching: find.text('1')));
       await t.tap(find.descendant(of: find.byType(PinPad), matching: find.text('2')));
     });
+  });
+
+  testWidgets('battery off', (t) async {
+    final p = _prefs('matterhorn')..showBattery = false;
+    await _shot(t, 'clock-no-battery', HomeScreen(prefs: p, ha: _house(p)));
   });
 
   testWidgets('settings pin', (t) async {
@@ -707,6 +715,8 @@ void main() {
   testWidgets('night clock', (t) async {
     final p = _prefs('badlands')..forecast = 'hourly';
     // unlocked with a low battery (the red badge), during a Hilo challenge, with the hourly forecast
+    kBattery.value = (14, false); // and the tablet's battery low too
+    addTearDown(() => kBattery.value = (82, false));
     await _shot(t, 'clock-night', HomeScreen(prefs: p, ha: _house(p, locked: false, battery: 15, hilo: 'reduction')));
   });
 
@@ -789,6 +799,11 @@ void main() {
       kVersion.value = '';
     });
     await _shot(t, 'settings-updates', SettingsScreen(prefs: p, ha: _house(p), topic: SettingsScreen.updatesTopic));
+  });
+
+  testWidgets('settings tablet', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'settings-tablet', SettingsScreen(prefs: p, ha: _house(p), topic: 3));
   });
 
   testWidgets('settings panel', (t) async {

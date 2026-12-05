@@ -410,6 +410,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   List<Widget> _tablet(BuildContext context) => [
         SettingRow(
+          icon: Icons.battery_std_outlined,
+          title: 'Battery on the clock',
+          subtitle: "The tablet's battery, top left beside the weather",
+          trailing: Switch(value: p.showBattery, onChanged: (v) => p.save((x) => x.showBattery = v)),
+          onTap: () => p.save((x) => x.showBattery = !x.showBattery),
+        ),
+        SettingRow(
           icon: Icons.battery_charging_full_outlined,
           title: 'Battery in Home Assistant',
           subtitle: 'Sends sensor.foyer_home_battery, for a smart plug that keeps the battery between 20% and 80%',
