@@ -6,6 +6,37 @@ import 'package:flutter/services.dart';
 
 const MethodChannel kChannel = MethodChannel('foyer_home');
 
+/// What the PIN can guard. [manage] is changing the PIN settings themselves (always asks).
+enum PinFor { unlock, settings, automations, manage }
+
+/// The app's last messages (connection trouble, errors), for Settings → Report a problem.
+final List<String> kLog = [];
+
+void logLine(String message) {
+  final t = DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  kLog.add('${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}  $message');
+  if (kLog.length > 150) kLog.removeRange(0, kLog.length - 150);
+}
+
+/// The tablet: manufacturer, model, Android version (empty when it can't say).
+Future<Map<String, dynamic>> deviceInfo() async {
+  try {
+    return await kChannel.invokeMapMethod<String, dynamic>('deviceInfo') ?? {};
+  } catch (_) {
+    return {};
+  }
+}
+
+/// Android's share sheet with [text] (email, messages, …). False when it couldn't open.
+Future<bool> shareText(String subject, String text) async {
+  try {
+    return await kChannel.invokeMethod<bool>('share', {'subject': subject, 'text': text}) ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Battery level (0-100, -1 if unknown) and whether it's charging.
 Future<(int, bool)> batteryNow() async {
   try {
@@ -71,6 +102,11 @@ class Prefs extends ChangeNotifier {
   bool seasonal = true; // Foyer TV's holidays, the week around each day
   String forecast = 'daily'; // on the clock: daily, hourly, off
   String forecastSide = 'right'; // right, left, or under (directly under the time)
+  bool weatherFx = true; // rain, snow, fog… over the scenery when it's like that outside
+  String pin = ''; // 4 digits, or '' for none
+  bool pinUnlock = true; // ask for it to unlock doors
+  bool pinSettings = true; // … to open Settings
+  bool pinAutomations = true; // … to change automations
   bool hilo = true; // the Hilo challenge banner, when the Hilo integration has one
 
   // Updates from GitHub
@@ -122,6 +158,16 @@ class Prefs extends ChangeNotifier {
     return dimFrom <= dimTo ? (m >= dimFrom && m < dimTo) : (m >= dimFrom || m < dimTo);
   }
 
+  /// Whether [what] needs the PIN (never when there isn't one).
+  bool needsPin(PinFor what) =>
+      pin.isNotEmpty &&
+      switch (what) {
+        PinFor.unlock => pinUnlock,
+        PinFor.settings => pinSettings,
+        PinFor.automations => pinAutomations,
+        PinFor.manage => true,
+      };
+
   Map<String, dynamic> _toJson() => {
         'url': url,
         'token': token,
@@ -133,6 +179,11 @@ class Prefs extends ChangeNotifier {
         'seasonal': seasonal,
         'forecast': forecast,
         'forecastSide': forecastSide,
+        'weatherFx': weatherFx,
+        'pin': pin,
+        'pinUnlock': pinUnlock,
+        'pinSettings': pinSettings,
+        'pinAutomations': pinAutomations,
         'hilo': hilo,
         'autoUpdateCheck': autoUpdateCheck,
         'githubToken': githubToken,
@@ -157,6 +208,11 @@ class Prefs extends ChangeNotifier {
     seasonal = j['seasonal'] as bool? ?? seasonal;
     forecast = j['forecast'] as String? ?? forecast;
     forecastSide = j['forecastSide'] as String? ?? forecastSide;
+    weatherFx = j['weatherFx'] as bool? ?? weatherFx;
+    pin = j['pin'] as String? ?? pin;
+    pinUnlock = j['pinUnlock'] as bool? ?? pinUnlock;
+    pinSettings = j['pinSettings'] as bool? ?? pinSettings;
+    pinAutomations = j['pinAutomations'] as bool? ?? pinAutomations;
     hilo = j['hilo'] as bool? ?? hilo;
     autoUpdateCheck = j['autoUpdateCheck'] as bool? ?? autoUpdateCheck;
     githubToken = j['githubToken'] as String? ?? githubToken;

@@ -9,11 +9,13 @@ import 'package:flutter/material.dart';
 import 'glass.dart';
 import 'ha.dart';
 import 'panel.dart';
+import 'pin.dart';
 import 'scenes.dart';
 import 'seasons.dart';
 import 'settings.dart';
 import 'store.dart';
 import 'tiles.dart';
+import 'weatherfx.dart';
 import 'update.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -135,7 +137,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await ha.reportBattery(lvl, ch);
   }
 
-  void _openSettings([int topic = 0]) {
+  Future<void> _openSettings([int topic = 0]) async {
+    if (!await checkPin(context, p, PinFor.settings) || !mounted) return;
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(prefs: p, ha: ha, topic: topic)));
   }
 
@@ -151,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge([p, ha, kSeasonPreview, kUpdate]),
+        animation: Listenable.merge([p, ha, kSeasonPreview, kUpdate, kWeatherPreview]),
         builder: (context, _) {
           final house = ha.house();
           final floor = _pick(house);
@@ -188,6 +191,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       : null,
                 ),
               ),
+              // the weather outside over the scenery on the clock: rain, snow, fog… (Christmas
+              // already snows, so it doesn't snow twice)
+              Builder(builder: (context) {
+                var fx = activeFx(p, ha);
+                if (fx == FxKind.snow && season == Season.christmas && kWeatherPreview.value == null) fx = FxKind.none;
+                return TickerMode(
+                  enabled: !_controls,
+                  child: AnimatedOpacity(
+                    opacity: _controls ? 0 : 1,
+                    duration: const Duration(milliseconds: 350),
+                    child: WeatherFx(kind: fx),
+                  ),
+                );
+              }),
               // holiday snow, lights, hearts… over the scenery on the clock (paused behind the controls)
               if (season != Season.none)
                 TickerMode(
@@ -651,7 +668,7 @@ class LockBadge extends StatelessWidget {
           ? null
           : () async {
               final locked = lock.locked;
-              final ok = await confirm(context, locked ? 'Unlock $name?' : 'Lock $name?', locked ? 'Unlock' : 'Lock');
+              final ok = await confirmLock(context, ha.prefs, name, lock: !locked);
               if (ok) ha.setLock(lock, !locked);
             },
       onLongPress: () => showItemPanel(context, item: Item(lock, Kind.lock, name), ha: ha, room: ha.roomOf(lock.id)),
@@ -955,7 +972,7 @@ class _RoomCard extends StatelessWidget {
           height: 36,
           child: Row(children: [
             const SizedBox(width: 4),
-            Icon(roomIcon(room.area.name), color: kSoft, size: 22),
+            Icon(room.area.id == kNoRoomId ? Icons.help_outline_rounded : roomIcon(room.area.name), color: kSoft, size: 22),
             const SizedBox(width: 10),
             Expanded(
               child: Text(room.area.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(20, weight: FontWeight.w700)),
@@ -971,7 +988,7 @@ class _RoomCard extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 10),
-        RoomTiles(items: items, ha: ha, room: room.area.name),
+        RoomTiles(items: items, ha: ha, room: roomName(room.area)),
       ]),
     );
   }

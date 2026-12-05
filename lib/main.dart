@@ -17,6 +17,21 @@ import 'update.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // keep the last messages and errors for Settings → Report a problem
+  final printer = debugPrint;
+  debugPrint = (String? message, {int? wrapWidth}) {
+    if (message != null) logLine(message.replaceFirst('Foyer Home: ', ''));
+    printer(message, wrapWidth: wrapWidth);
+  };
+  final flutterErrors = FlutterError.onError;
+  FlutterError.onError = (d) {
+    logLine('Error: ${d.exceptionAsString()}');
+    flutterErrors?.call(d);
+  };
+  WidgetsBinding.instance.platformDispatcher.onError = (e, _) {
+    logLine('Error: $e');
+    return false;
+  };
   final prefs = Prefs();
   runApp(FoyerHomeApp(prefs: prefs, ha: HaClient(prefs)));
 }

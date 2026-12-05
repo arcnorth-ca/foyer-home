@@ -126,6 +126,7 @@ Future<String> downloadAndInstall(UpdateInfo u, String token, void Function(doub
 
 String updateError(Object e) {
   final m = '$e';
+  debugPrint('Foyer Home: update failed: $m');
   if (m.contains('404')) {
     return "GitHub didn't find the releases. While the repo is private, add a read-only access token below.";
   }

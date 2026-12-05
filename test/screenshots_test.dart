@@ -12,13 +12,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:foyer_home/automations.dart';
 import 'package:foyer_home/ha.dart';
 import 'package:foyer_home/home.dart';
+import 'package:foyer_home/pin.dart';
 import 'package:foyer_home/main.dart' show foyerTheme;
 import 'package:foyer_home/seasons.dart';
 import 'package:foyer_home/settings.dart';
 import 'package:foyer_home/setup.dart';
+import 'package:foyer_home/report.dart';
 import 'package:foyer_home/store.dart';
 import 'package:foyer_home/tiles.dart';
 import 'package:foyer_home/update.dart';
+import 'package:foyer_home/weatherfx.dart';
 
 Future<void> _fonts() async {
   final jakarta = FontLoader('PlusJakartaSans');
@@ -246,6 +249,97 @@ List<(Ent, Map<String, dynamic>)> _automations() {
   ];
 }
 
+/// Someone else's house: no floors, °F, no weather, lock or Hilo, and things without a room.
+HaClient _otherHouse(Prefs prefs) {
+  final ha = HaClient(prefs)
+    ..debugLoad(
+      floors: [],
+      areas: [Area('living', 'Living Room', null), Area('kitchen', 'Kitchen', null), Area('bedroom', 'Bedroom', null)],
+      entityArea: {
+        'light.living_room_lamp': 'living',
+        'climate.living_room': 'living',
+        'light.kitchen': 'kitchen',
+        'light.bedroom': 'bedroom',
+        'climate.bedroom': 'bedroom',
+      },
+      ents: [
+        _light('light.living_room_lamp', 'Living Room Lamp', pct: 60),
+        Ent('climate.living_room', 'heat', {
+          'friendly_name': 'Living Room',
+          'current_temperature': 68,
+          'temperature': 70,
+          'hvac_action': 'heating',
+          'min_temp': 45,
+          'max_temp': 95,
+          'target_temp_step': 1,
+        }),
+        _light('light.kitchen', 'Kitchen', pct: 100),
+        _light('light.bedroom', 'Bedroom'),
+        Ent('climate.bedroom', 'heat', {
+          'friendly_name': 'Bedroom',
+          'current_temperature': 66,
+          'temperature': 66,
+          'hvac_action': 'idle',
+          'min_temp': 45,
+          'max_temp': 95,
+          'target_temp_step': 1,
+        }),
+        _light('light.porch', 'Porch Light'), // not in a room
+        _switch('switch.garage_heater', 'Garage Heater', false), // not in a room
+      ],
+    );
+  ha.tempUnit = '°F';
+  return ha;
+}
+
+/// A big house: seven floors, and a main floor with nine rooms.
+HaClient _bigHouse(Prefs prefs) {
+  final floors = [
+    Floor('attic', 'Attic', 4),
+    Floor('third', 'Third Floor', 3),
+    Floor('second', 'Second Floor', 2),
+    Floor('main', 'Main Floor', 1),
+    Floor('basement', 'Basement', 0),
+    Floor('garage', 'Garage', -1),
+    Floor('cellar', 'Wine Cellar', -2),
+  ];
+  final areas = <Area>[];
+  final where = <String, String>{};
+  final ents = <Ent>[];
+  var n = 0;
+  void room(String floor, String name, {int lights = 2, bool climate = true, int plugs = 1}) {
+    final id = 'a${++n}';
+    areas.add(Area(id, name, floor));
+    for (var i = 1; i <= lights; i++) {
+      ents.add(_light('light.${id}_$i', '$name Light $i', pct: i.isOdd ? 80 : null));
+      where['light.${id}_$i'] = id;
+    }
+    if (climate) {
+      ents.add(_climate('climate.$id', name, 20.5, 21, heat: n.isEven));
+      where['climate.$id'] = id;
+    }
+    for (var i = 1; i <= plugs; i++) {
+      ents.add(_switch('switch.${id}_$i', '$name Plug $i', i == 1));
+      where['switch.${id}_$i'] = id;
+    }
+  }
+
+  room('attic', 'Attic', plugs: 0);
+  room('third', 'Studio');
+  room('third', 'Guest Room');
+  room('second', 'Primary Bedroom', lights: 3);
+  room('second', 'Kids Room');
+  room('second', 'Bathroom', plugs: 0);
+  for (final r in ['Living Room', 'Kitchen', 'Dining Room', 'Family Room', 'Office', 'Mudroom', 'Powder Room', 'Sunroom', 'Hallway']) {
+    room('main', r, lights: 3, plugs: 2);
+  }
+  room('basement', 'Rec Room', lights: 4);
+  room('basement', 'Laundry', climate: false);
+  room('garage', 'Garage', climate: false, plugs: 3);
+  room('cellar', 'Cellar', lights: 1);
+  return HaClient(prefs)..debugLoad(floors: floors, areas: areas, entityArea: where, ents: ents);
+}
+
 Finder _tile(String entityId) => find.byWidgetPredicate(
     (w) => (w is LightTile && w.item.ent.id == entityId) || (w is ClimateTile && w.item.ent.id == entityId));
 
@@ -383,6 +477,125 @@ void main() {
       await _settle(t);
       await t.tap(find.text('Controls'));
     });
+  });
+
+  testWidgets('rain on the clock', (t) async {
+    final p = _prefs('lakeland');
+    kWeatherPreview.value = FxKind.rain;
+    addTearDown(() => kWeatherPreview.value = null);
+    await _shot(t, 'clock-rain', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
+  testWidgets('snow on the clock', (t) async {
+    final p = _prefs('matterhorn');
+    kWeatherPreview.value = FxKind.snow;
+    addTearDown(() => kWeatherPreview.value = null);
+    await _shot(t, 'clock-snow', HomeScreen(prefs: p, ha: _house(p)));
+  });
+
+  test("Home Assistant's weather picks the effect", () {
+    expect(fxFor('rainy'), FxKind.rain);
+    expect(fxFor('pouring'), FxKind.pour);
+    expect(fxFor('lightning-rainy'), FxKind.storm);
+    expect(fxFor('snowy'), FxKind.snow);
+    expect(fxFor('snowy-rainy'), FxKind.sleet);
+    expect(fxFor('fog'), FxKind.fog);
+    expect(fxFor('sunny'), FxKind.none);
+    expect(fxFor(null), FxKind.none);
+  });
+
+  testWidgets('pin to unlock', (t) async {
+    forgetPin();
+    final p = _prefs('lakeland')..pin = '1234';
+    await _shot(t, 'pin-unlock', HomeScreen(prefs: p, ha: _house(p)), then: () async {
+      await t.tap(find.byType(LockBadge));
+      await t.pump(const Duration(milliseconds: 300));
+      await t.tap(find.descendant(of: find.byType(PinPad), matching: find.text('1')));
+      await t.tap(find.descendant(of: find.byType(PinPad), matching: find.text('2')));
+    });
+  });
+
+  testWidgets('settings pin', (t) async {
+    forgetPin();
+    final p = _prefs('lakeland')..pin = '1234';
+    await _shot(t, 'settings-pin', SettingsScreen(prefs: p, ha: _house(p), topic: SettingsScreen.pinTopic));
+  });
+
+  testWidgets('report a problem', (t) async {
+    final p = _prefs('lakeland');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      kChannel,
+      (call) async => call.method == 'deviceInfo'
+          ? {'manufacturer': 'LincPlus', 'model': 'T3', 'release': '14', 'sdk': 34}
+          : null,
+    );
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(kChannel, null));
+    kLog
+      ..clear()
+      ..add('12-04 22:03:11  Connected to Home Assistant 2026.12.1')
+      ..add('12-04 23:41:52  Lost the connection to Home Assistant')
+      ..add('12-04 23:41:56  Connected to Home Assistant 2026.12.1')
+      ..add('12-04 23:44:20  light.turn_on failed: Lost the connection to Home Assistant.');
+    final ha = _house(p)..haVersion = '2026.12.1';
+    await _shot(t, 'report', SettingsScreen(prefs: p, ha: ha, topic: 7), then: () async {
+      await t.tap(find.text('Report a problem'));
+      await t.pump(const Duration(milliseconds: 300));
+      await t.enterText(find.byType(TextField), 'The lock badge stayed red after I locked the door');
+    });
+  });
+
+  testWidgets('a house without floors, in °F', (t) async {
+    final p = _prefs('meadow');
+    await _shot(t, 'other-house-clock', HomeScreen(prefs: p, ha: _otherHouse(p)));
+  });
+
+  testWidgets('a house without floors, the rooms', (t) async {
+    final p = _prefs('meadow');
+    await _shot(t, 'other-house-rooms', HomeScreen(prefs: p, ha: _otherHouse(p), startWithControls: true));
+  });
+
+  testWidgets('a big house, the clock', (t) async {
+    final p = _prefs('volcano');
+    await _shot(t, 'big-house-clock', HomeScreen(prefs: p, ha: _bigHouse(p)));
+  });
+
+  testWidgets('a big house, the main floor', (t) async {
+    final p = _prefs('volcano');
+    await _shot(t, 'big-house-main', HomeScreen(prefs: p, ha: _bigHouse(p), startWithControls: true, floorId: 'main'));
+  });
+
+  test('things without a room still show, in "No room"', () {
+    final p = _prefs('meadow');
+    final house = _otherHouse(p).house();
+    expect(house.length, 1);
+    expect(house.first.floor.name, 'Home');
+    final none = house.first.rooms.firstWhere((r) => r.area.id == kNoRoomId);
+    expect(none.items.map((i) => i.ent.id), containsAll(['light.porch', 'switch.garage_heater']));
+  });
+
+  test('thermostat ideas follow the unit', () {
+    final item = Item(Ent('climate.x', 'heat', {'temperature': 70}), Kind.climate, 'Thermostat');
+    final f = ideasFor(item, [], fahrenheit: true).map((i) => i.$2.temp).toList();
+    expect(f, [64, 70]);
+    final c = ideasFor(item, []).map((i) => i.$2.temp).toList();
+    expect(c, [18, 21]);
+  });
+
+  test('the report never has the tokens or a remote address', () async {
+    final p = Prefs()
+      ..url = 'https://abcdef123456.ui.nabu.casa'
+      ..token = 'eyJhbGciOiJIUzI1NiJ9.secret.token'
+      ..githubToken = 'github_pat_SECRET123456'
+      ..loaded = true;
+    kLog
+      ..clear()
+      ..add('Connecting failed: https://abcdef123456.ui.nabu.casa eyJhbGciOiJIUzI1NiJ9.secret.token');
+    final text = await buildReport(HaClient(p), 'test');
+    expect(text.contains('eyJhbGciOiJIUzI1NiJ9.secret.token'), isFalse);
+    expect(text.contains('github_pat_SECRET123456'), isFalse);
+    expect(text.contains('abcdef123456.ui.nabu.casa'), isFalse);
+    expect(text, contains('remote'));
+    kLog.clear();
   });
 
   test('schedules go to Home Assistant and come back the same', () {

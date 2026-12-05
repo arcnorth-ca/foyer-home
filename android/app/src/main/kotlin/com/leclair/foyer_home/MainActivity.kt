@@ -81,6 +81,26 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(ok)
                 }
+                "deviceInfo" -> result.success(
+                    mapOf(
+                        "manufacturer" to Build.MANUFACTURER,
+                        "model" to Build.MODEL,
+                        "release" to Build.VERSION.RELEASE,
+                        "sdk" to Build.VERSION.SDK_INT,
+                    )
+                )
+                "share" -> {
+                    try {
+                        val send = Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, call.argument<String>("subject") ?: "Foyer Home")
+                            .putExtra(Intent.EXTRA_TEXT, call.argument<String>("text") ?: "")
+                        startActivity(Intent.createChooser(send, "Send the report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
                 "cameras" -> result.success(mapOf("front" to (cameraId(true) >= 0), "back" to (cameraId(false) >= 0)))
                 "scanQr" -> scanQr(call.argument<Boolean>("front") == true, result)
                 "updatePath" -> result.success(File(filesDir, "update.apk").absolutePath)

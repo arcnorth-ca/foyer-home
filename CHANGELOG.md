@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.3.0
+
+**Added**
+- **Weather on the background**, from Foyer TV: when Home Assistant's weather says it's raining,
+  pouring, stormy, snowing, sleeting or foggy, the clock's scenery shows it too (rain, heavier
+  rain, rain with soft lightning flashes, snow, sleet, drifting mist). Settings → Panel turns it
+  off and lets you try each one. It doesn't snow twice at Christmas.
+- **A PIN.** Settings → PIN: an optional 4-digit PIN, and what asks for it: unlocking doors,
+  opening Settings, changing automations (saving, deleting, switching them on and off, running
+  them). Locking never asks. After the right PIN, Settings and automations stay open for a
+  minute; five wrong tries lock the keypad for 30 seconds.
+- **Report a problem** (Settings → About): puts the versions, the tablet, the connection, the
+  house's size, the settings and the last messages into a report to send from the tablet's
+  share sheet or copy. Tokens and PIN never go in, and a remote Home Assistant address is left out.
+
+**Changed: ready for other houses**
+- Lights, thermostats, plugs and locks that aren't in a room in Home Assistant now show, in a
+  "No room" room, instead of being left out.
+- Houses in °F: thermostat schedules and ideas use °F temperatures (64° and 70°).
+- Nothing was hard-coded for one house any more: a water heater switch shows like any other
+  (hold it → Hide from panel if you'd rather not have it there).
+- Checked with houses that have no floors, no weather, no lock and no Hilo, and with a
+  seven-floor house.
+
 ## 1.2.0
 
 **Added**

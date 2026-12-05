@@ -58,18 +58,20 @@ class Schedule {
 }
 
 /// A schedule's first draft for this thing: on at 7 in the morning, every day.
-Schedule newSchedule(Item item) => Schedule(
+Schedule newSchedule(Item item, {bool fahrenheit = false}) => Schedule(
       entity: item.ent.id,
       act: switch (item.kind) { Kind.climate => Act.temp, Kind.lock => Act.lock, _ => Act.on },
       minutes: item.kind == Kind.lock ? 23 * 60 : 7 * 60,
       brightness: item.kind == Kind.light && item.ent.dimmable ? 100 : null,
-      temp: item.kind == Kind.climate ? (item.ent.target ?? 20) : null,
+      temp: item.kind == Kind.climate ? (item.ent.target ?? (fahrenheit ? 68 : 20)) : null,
     );
 
 /// A few schedules worth having for this kind of thing (the ones it already has are left out).
-List<(String, Schedule)> ideasFor(Item item, List<Schedule> have) {
+/// Thermostat ideas follow Home Assistant's unit: 18° / 21° in °C, 64° / 70° in °F.
+List<(String, Schedule)> ideasFor(Item item, List<Schedule> have, {bool fahrenheit = false}) {
   final id = item.ent.id;
   final dim = item.ent.dimmable;
+  final (cool, warm) = fahrenheit ? (64.0, 70.0) : (18.0, 21.0);
   final out = switch (item.kind) {
     Kind.light => [
         ('On at 6:30 AM on weekdays', Schedule(entity: id, act: Act.on, minutes: 6 * 60 + 30, days: {1, 2, 3, 4, 5}, brightness: dim ? 100 : null)),
@@ -77,8 +79,9 @@ List<(String, Schedule)> ideasFor(Item item, List<Schedule> have) {
         if (dim) ('Dim to 20% at 10:00 PM', Schedule(entity: id, act: Act.on, minutes: 22 * 60, brightness: 20)),
       ],
     Kind.climate => [
-        ('18° at bedtime, 10:00 PM', Schedule(entity: id, act: Act.temp, minutes: 22 * 60, temp: 18)),
-        ('21° at 6:30 AM on weekdays', Schedule(entity: id, act: Act.temp, minutes: 6 * 60 + 30, days: {1, 2, 3, 4, 5}, temp: 21)),
+        ('${cool.round()}° at bedtime, 10:00 PM', Schedule(entity: id, act: Act.temp, minutes: 22 * 60, temp: cool)),
+        ('${warm.round()}° at 6:30 AM on weekdays',
+            Schedule(entity: id, act: Act.temp, minutes: 6 * 60 + 30, days: {1, 2, 3, 4, 5}, temp: warm)),
       ],
     Kind.plug => [
         ('On at 5:00 PM every day', Schedule(entity: id, act: Act.on, minutes: 17 * 60)),
