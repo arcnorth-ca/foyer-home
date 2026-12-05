@@ -21,6 +21,7 @@ Future<String> buildReport(HaClient ha, String what, {Size? screen}) async {
   final host = url?.host ?? '';
   final local = RegExp(r'^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.)').hasMatch(host) || host.endsWith('.local');
   String onOff(bool b) => b ? 'on' : 'off';
+  String n(int count, String one, [String? many]) => '$count ${count == 1 ? one : (many ?? '${one}s')}';
   final version = kVersion.value.isEmpty ? '?' : kVersion.value;
   final device = [dev['manufacturer'], dev['model']].where((v) => v != null && '$v'.isNotEmpty).join(' ');
   final android = dev['release'] == null ? '' : ', Android ${dev['release']} (SDK ${dev['sdk']})';
@@ -37,8 +38,9 @@ Future<String> buildReport(HaClient ha, String what, {Size? screen}) async {
         '${ha.error.isEmpty ? '' : ' (${ha.error})'}',
     'Address: ${url?.scheme ?? '?'}, ${host.isEmpty ? 'not set' : (local ? 'on the home network' : 'remote')}'
         '${url != null && url.hasPort ? ', port ${url.port}' : ''} · units ${ha.tempUnit}',
-    'House: ${house.length} floors, ${rooms.length} rooms, ${count(Kind.light)} lights, ${count(Kind.climate)} thermostats, '
-        '${count(Kind.plug)} plugs, ${count(Kind.lock)} locks · ${ha.automations.length} automations · ${p.hidden.length} hidden',
+    'House: ${n(house.length, 'floor')}, ${n(rooms.length, 'room')}, ${n(count(Kind.light), 'light')}, '
+        '${n(count(Kind.climate), 'thermostat')}, ${n(count(Kind.plug), 'plug')}, ${n(count(Kind.lock), 'lock')} · '
+        '${n(ha.automations.length, 'automation')} · ${p.hidden.length} hidden',
     'Settings: ${p.clock24 ? '24' : '12'}-hour clock, scenery ${p.scene.isEmpty ? 'by time of day' : p.scene}, '
         'forecast ${p.forecast} (${p.forecastSide}), holidays ${onOff(p.seasonal)}, Hilo ${onOff(p.hilo)}, '
         'back to the clock after ${p.idleSecs} s, night dim ${dim()}, PIN ${onOff(p.pin.isNotEmpty)}, '
