@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'glass.dart';
 import 'ha.dart';
 import 'panel.dart';
+import 'pin.dart';
 import 'store.dart';
 
 String deg(double t) => t % 1 == 0 ? t.toStringAsFixed(0) : t.toStringAsFixed(1);
@@ -418,7 +419,7 @@ class LockTile extends StatelessWidget {
       state: busy ? (e.state == 'locking' ? 'Locking…' : 'Unlocking…') : (locked ? 'Locked' : 'Unlocked'),
       dead: e.unavailable,
       onTap: () async {
-        final ok = await confirm(context, locked ? 'Unlock ${item.name}?' : 'Lock ${item.name}?', locked ? 'Unlock' : 'Lock');
+        final ok = await confirmLock(context, ha.prefs, item.name, lock: !locked);
         if (ok) ha.setLock(e, !locked);
       },
       onLongPress: () => showItemPanel(context, item: item, ha: ha, room: room),
@@ -673,7 +674,7 @@ class TileControls extends StatelessWidget {
               value: e.locked,
               onChanged: (v) async {
                 if (v == e.locked) return;
-                final ok = await confirm(context, v ? 'Lock $name?' : 'Unlock $name?', v ? 'Lock' : 'Unlock');
+                final ok = await confirmLock(context, ha.prefs, name, lock: v);
                 if (ok) ha.setLock(e, v);
               },
             ),

@@ -226,11 +226,17 @@ String friendlyError(Object e) {
 bool _autoHidden(String id, RegEntry? r) {
   if (r != null && (r.hidden || r.disabled || r.category != null)) return true;
   if (id.contains('segment')) return true; // Govee strip segments
-  if (id.startsWith('switch.') && (id.contains('music_mode') || id.contains('water_heater'))) return true;
+  if (id.startsWith('switch.') && id.contains('music_mode')) return true; // Govee music mode
   return false;
 }
 
-/// Whether Foyer Home leaves this out by itself (segments, music modes, the water heater, …).
+/// The room things without one are put in.
+const kNoRoomId = '_noroom';
+
+/// A room's name for sentences and the item panel ('' for "No room").
+String roomName(Area a) => a.id == kNoRoomId ? '' : a.name;
+
+/// Whether Foyer Home leaves this out by itself (light segments, music modes, hidden or disabled ones, …).
 bool autoHiddenId(String id) => _autoHidden(id, null);
 
 class HaClient extends ChangeNotifier {
@@ -239,6 +245,11 @@ class HaClient extends ChangeNotifier {
 
   Link link = Link.off;
   String error = '';
+
+  /// Home Assistant's temperature unit ('°C' or '°F') and version, from its config.
+  String tempUnit = '°C';
+  String haVersion = '';
+  bool get fahrenheit => tempUnit.contains('F');
 
   final List<Floor> floors = [];
   final Map<String, Area> areas = {};
@@ -304,6 +315,7 @@ class HaClient extends ChangeNotifier {
       if (!ok) {
         link = Link.badToken;
         error = 'Home Assistant turned down the access token. Make a new one and add it in Settings.';
+        logLine('Home Assistant turned down the access token');
         _closing = true;
         _ws = null;
         await ws.close();
@@ -311,6 +323,13 @@ class HaClient extends ChangeNotifier {
         return;
       }
       _tries = 0;
+      try {
+        final cfg = await _send({'type': 'get_config'});
+        if (cfg is Map) {
+          tempUnit = '${(cfg['unit_system'] as Map?)?['temperature'] ?? '°C'}';
+          haVersion = '${cfg['version'] ?? ''}';
+        }
+      } catch (_) {}
       await _loadAll();
       await _send({'type': 'subscribe_events', 'event_type': 'state_changed'});
       for (final t in const [
@@ -324,10 +343,12 @@ class HaClient extends ChangeNotifier {
       _subscribeForecasts();
       link = Link.live;
       error = '';
+      logLine('Connected to Home Assistant${haVersion.isEmpty ? '' : ' $haVersion'}');
       notifyListeners();
       unawaited(_loadAutomations());
     } catch (e) {
       error = friendlyError(e);
+      logLine('Connecting failed: $e');
       final ws = _ws;
       if (ws != null) {
         _lost(ws);
@@ -348,6 +369,7 @@ class HaClient extends ChangeNotifier {
     }
     _waiting.clear();
     if (_closing || link == Link.badToken) return;
+    logLine('Lost the connection to Home Assistant');
     _scheduleRetry();
   }
 
@@ -798,8 +820,8 @@ class HaClient extends ChangeNotifier {
       for (final r in f.rooms) {
         for (final i in r.items) {
           if (i.ent.id != entityId) continue;
-          final room = r.area.name;
-          return i.name.toLowerCase().startsWith(room.toLowerCase()) ? i.name : '$room ${i.name}';
+          final room = roomName(r.area);
+          return room.isEmpty || i.name.toLowerCase().startsWith(room.toLowerCase()) ? i.name : '$room ${i.name}';
         }
       }
     }
@@ -875,12 +897,12 @@ class HaClient extends ChangeNotifier {
       if (_autoHidden(e.id, r) && !p.shown.contains(e.id)) continue;
       final dev = r?.deviceId;
       final a = r?.areaId ?? (dev != null ? _deviceArea[dev] : null);
-      if (a == null || !areas.containsKey(a)) continue;
-      (byArea[a] ??= []).add(e);
+      // things that aren't in a room (yet) still show, in a "No room" room
+      (byArea[a != null && areas.containsKey(a) ? a : _noRoom.id] ??= []).add(e);
     }
 
     Room roomFor(Area a) {
-      final ents = byArea[a.id]!;
+      final ents = byArea[a.id] ?? const <Ent>[];
       final climates = ents.where((e) => e.domain == 'climate').length;
       final items = [for (final e in ents) Item(e, kindOf(e.id)!, tileName(e, a, climates))];
       items.sort((x, y) {
@@ -908,11 +930,14 @@ class HaClient extends ChangeNotifier {
     }
     final loose = [
       for (final a in areas.values)
-        if ((a.floorId == null || !ids.contains(a.floorId)) && byArea.containsKey(a.id)) roomFor(a)
+        if ((a.floorId == null || !ids.contains(a.floorId)) && byArea.containsKey(a.id)) roomFor(a),
+      if (byArea.containsKey(_noRoom.id)) roomFor(_noRoom),
     ];
     if (loose.isNotEmpty) out.add(FloorView(Floor('_other', out.isEmpty ? 'Home' : 'Other rooms', null), loose));
     return out;
   }
+
+  static final _noRoom = Area(kNoRoomId, 'No room', null);
 
   /// Everything the panel could show (for Settings > Hidden items).
   List<(Ent, String)> everything() {

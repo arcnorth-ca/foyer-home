@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'glass.dart';
 import 'ha.dart';
 import 'home.dart' show startFloor;
+import 'pin.dart';
+import 'report.dart';
 import 'scenes.dart';
 import 'seasons.dart';
 import 'store.dart';
@@ -16,7 +18,8 @@ class SettingsScreen extends StatefulWidget {
   final HaClient ha;
   final int topic;
 
-  static const updatesTopic = 5;
+  static const pinTopic = 4;
+  static const updatesTopic = 6;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -35,6 +38,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ('Panel', Icons.dashboard_outlined),
     ('Screen', Icons.brightness_6_outlined),
     ('Tablet', Icons.tablet_android_outlined),
+    ('PIN', Icons.dialpad_rounded),
     ('Hidden items', Icons.visibility_off_outlined),
     ('Updates', Icons.system_update_alt),
     ('About', Icons.info_outline),
@@ -108,8 +112,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         1 => _panel(context),
         2 => _screen(context),
         3 => _tablet(context),
-        4 => _hidden(context),
-        5 => _updates(context),
+        4 => _pin(context),
+        5 => _hidden(context),
+        6 => _updates(context),
         _ => _about(context),
       };
 
@@ -529,12 +534,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // ---------------------------------------------------------------- About
 
+  // ---------------------------------------------------------------- PIN
+
+  /// Changes a PIN setting, after the current PIN.
+  Future<void> _pinChange(BuildContext context, void Function(Prefs) change) async {
+    if (!await checkPin(context, p, PinFor.manage)) return;
+    await p.save(change);
+  }
+
+  List<Widget> _pin(BuildContext context) {
+    final on = p.pin.isNotEmpty;
+    Widget ask(IconData icon, String title, String sub, bool value, void Function(Prefs, bool) set) => SettingRow(
+          icon: icon,
+          title: title,
+          subtitle: sub,
+          trailing: Switch(value: value, onChanged: (v) => _pinChange(context, (x) => set(x, v))),
+        );
+    return [
+      SettingRow(
+        icon: Icons.dialpad_rounded,
+        title: on ? 'PIN is on' : 'PIN',
+        subtitle: on
+            ? 'Tap to change it or turn it off'
+            : "A 4-digit PIN so someone walking past can't unlock the door or change things",
+        value: on ? 'On' : 'Off',
+        onTap: () async {
+          if (!on) {
+            final v = await askNewPin(context);
+            if (v == null) return;
+            forgetPin();
+            await p.save((x) {
+              x.pin = v;
+              x.pinUnlock = x.pinSettings = x.pinAutomations = true;
+            });
+            return;
+          }
+          if (!await checkPin(context, p, PinFor.manage) || !context.mounted) return;
+          final what = await choose<String>(context, 'The PIN', const [('change', 'Change the PIN'), ('off', 'Turn the PIN off')], null);
+          if (what == 'off') {
+            await p.save((x) => x.pin = '');
+          } else if (what == 'change' && context.mounted) {
+            final v = await askNewPin(context);
+            if (v == null) return;
+            forgetPin();
+            await p.save((x) => x.pin = v);
+          }
+        },
+      ),
+      if (on) ...[
+        ask(Icons.lock_open_rounded, 'Ask for it to unlock doors', 'Locking never asks', p.pinUnlock, (x, v) => x.pinUnlock = v),
+        ask(Icons.settings_outlined, 'Ask for it to open Settings', 'Holding the gear, or tapping an update', p.pinSettings,
+            (x, v) => x.pinSettings = v),
+        ask(Icons.bolt, 'Ask for it to change automations', 'Saving, deleting, switching on and off, running', p.pinAutomations,
+            (x, v) => x.pinAutomations = v),
+      ],
+      const SettingRow(
+        icon: Icons.help_outline,
+        title: 'Forgot the PIN?',
+        subtitle: "Clear Foyer Home's storage in the tablet's Android settings (Apps → Foyer Home → Storage), "
+            'then set it up again. After the right PIN, Settings and automations stay open for a minute.',
+      ),
+    ];
+  }
+
+  // ---------------------------------------------------------------- About
+
   List<Widget> _about(BuildContext context) => [
         SettingRow(icon: Icons.cottage_outlined, title: 'Foyer Home', subtitle: 'A calm wall panel for Home Assistant', value: _version),
         const SettingRow(
           icon: Icons.photo_outlined,
           title: 'Scenery',
           subtitle: "From Foyer TV. Photos by Christian Joudrey, John Fowler and Jonny Gios on Unsplash",
+        ),
+        SettingRow(
+          icon: Icons.bug_report_outlined,
+          title: 'Report a problem',
+          subtitle: "Puts what's going on (versions, connection, recent errors) into a message you can send. "
+              'Never your tokens or PIN.',
+          onTap: () => showReport(context, ha),
         ),
         SettingRow(
           icon: Icons.restart_alt,

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'automations.dart';
 import 'glass.dart';
 import 'ha.dart';
+import 'pin.dart';
 import 'store.dart';
 import 'tiles.dart';
 
@@ -263,7 +264,7 @@ class _PanelPageState extends State<_PanelPage> {
       for (final a in mine)
         if (a.config != null) fromConfig(a.config!, configId: a.configId)
     ].whereType<Schedule>().toList();
-    final ideas = ideasFor(item, have);
+    final ideas = ideasFor(item, have, fahrenheit: ha.fahrenheit);
     final kind = switch (item.kind) {
       Kind.light => 'these lights',
       Kind.climate => 'this thermostat',
@@ -297,7 +298,7 @@ class _PanelPageState extends State<_PanelPage> {
       for (final a in mine) _AutomationCard(automation: a, ha: ha, label: _label, onOpen: () => _open(a)),
       const SizedBox(height: 4),
       Press(
-        onTap: () => setState(() => _editing = newSchedule(item)),
+        onTap: () => setState(() => _editing = newSchedule(item, fahrenheit: ha.fahrenheit)),
         child: Container(
           height: 50,
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
@@ -579,7 +580,14 @@ class _AutomationCard extends StatelessWidget {
                 ]),
               ),
               const SizedBox(width: 10),
-              GlassSwitch(value: on, onChanged: pending ? null : (v) => ha.setAutomationOn(a.entityId, v)),
+              GlassSwitch(
+                value: on,
+                onChanged: pending
+                    ? null
+                    : (v) async {
+                        if (await checkPin(context, ha.prefs, PinFor.automations)) ha.setAutomationOn(a.entityId, v);
+                      },
+              ),
             ]),
           ),
         ),
@@ -636,7 +644,13 @@ class _AutomationView extends StatelessWidget {
         _RoundIcon(icon: Icons.arrow_back_rounded, onTap: onBack),
         const SizedBox(width: 12),
         Expanded(child: Text('Made in Home Assistant', style: ts(14, weight: FontWeight.w600, color: kSoft))),
-        Pill(label: 'Run now', icon: Icons.play_arrow_rounded, onTap: () => ha.runAutomation(a.entityId)),
+        Pill(
+          label: 'Run now',
+          icon: Icons.play_arrow_rounded,
+          onTap: () async {
+            if (await checkPin(context, ha.prefs, PinFor.automations)) ha.runAutomation(a.entityId);
+          },
+        ),
       ]),
       const SizedBox(height: 16),
       Text(name, style: ts(26, weight: FontWeight.w800, height: 1.15)),
@@ -662,7 +676,12 @@ class _AutomationView extends StatelessWidget {
       Row(children: [
         Text(on ? 'On' : 'Off', style: ts(17, weight: FontWeight.w700)),
         const SizedBox(width: 12),
-        GlassSwitch(value: on, onChanged: (v) => ha.setAutomationOn(a.entityId, v)),
+        GlassSwitch(
+          value: on,
+          onChanged: (v) async {
+            if (await checkPin(context, ha.prefs, PinFor.automations)) ha.setAutomationOn(a.entityId, v);
+          },
+        ),
       ]),
     ]);
   }
@@ -734,7 +753,15 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
     });
   }
 
+  /// Unlocking schedules ask for the unlock PIN; the rest for the automations one.
+  Future<bool> _pinOk() {
+    final p = ha.prefs;
+    final what = s.act == Act.unlock && p.needsPin(PinFor.unlock) ? PinFor.unlock : PinFor.automations;
+    return checkPin(context, p, what);
+  }
+
   Future<void> _save() async {
+    if (!await _pinOk() || !mounted) return;
     setState(() {
       _busy = true;
       _error = '';
@@ -756,6 +783,7 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
   Future<void> _delete() async {
     final id = s.configId;
     if (id == null) return;
+    if (!await checkPin(context, ha.prefs, PinFor.automations) || !mounted) return;
     final ok = await confirm(context, 'Delete "$_title"? It goes from Home Assistant too.', 'Delete');
     if (!ok || !mounted) return;
     setState(() {
@@ -789,6 +817,7 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
             label: 'Run now',
             icon: Icons.play_arrow_rounded,
             onTap: () async {
+              if (!await _pinOk()) return;
               final ok = await ha.runAutomation(run);
               if (mounted) setState(() => _note = ok ? 'Ran it just now' : "Home Assistant didn't run it");
             },
@@ -932,7 +961,7 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
     if (item.kind == Kind.climate) {
         final st = e.step <= 0 ? 0.5 : e.step;
         void bump(int dir) => setState(() {
-              final t = ((s.temp ?? 20) + dir * st).clamp(e.minT, e.maxT).toDouble();
+              final t = ((s.temp ?? (ha.fahrenheit ? 68 : 20)) + dir * st).clamp(e.minT, e.maxT).toDouble();
               s.temp = (t / st).round() * st;
             });
         return Row(children: [
@@ -944,7 +973,8 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
             child: Row(children: [
               _StepKey(icon: Icons.remove_rounded, onStep: () => bump(-1)),
               Expanded(
-                child: Text('${deg(s.temp ?? 20)}°', textAlign: TextAlign.center, style: ts(26, weight: FontWeight.w800, height: 1)),
+                child: Text('${deg(s.temp ?? (ha.fahrenheit ? 68 : 20))}°',
+                    textAlign: TextAlign.center, style: ts(26, weight: FontWeight.w800, height: 1)),
               ),
               _StepKey(icon: Icons.add_rounded, onStep: () => bump(1)),
             ]),
