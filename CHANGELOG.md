@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0
+
+**The clock, on every photo**
+- Easier to read: the digits are nearly solid white with a soft iOS-style shadow around them, and
+  the five bright photos (meadow, Matterhorn, misty forest, beach, mountain lake) have their skies
+  toned down behind the clock. White digits now read on all of them.
+- Nothing cuts it off: each photo has its own place for the clock, so the scenery only tucks a
+  little into the bottom of the digits (the volcano's peak, the badlands' rock, the lake's
+  mountains), as on an iPhone. The misty forest's trees go behind the clock now.
+- The date is bigger, bolder and sits right above the time, always under the greeting and the
+  pills, never beside them. At Christmas the clock moves down under the lights instead.
+- Turned to portrait, the clock fits the screen instead of running off both sides, and stays
+  clear of the forecast down the side; the forecast under the time shrinks with it.
+
 ## 1.3.1
 
 The v1.3 release was built from the code before 1.3's features were in, so it had none of them.

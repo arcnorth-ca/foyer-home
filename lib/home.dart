@@ -186,6 +186,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   clock: !_controls,
                   clock24: p.clock24,
                   sun: ha.sun,
+                  // the date starts under the greeting and the pills (lower at Christmas, under
+                  // the lights), and the digits stay clear of the forecast down the side
+                  topClear: MediaQuery.paddingOf(context).top + 24 + (season == Season.christmas ? 58 : 0) + 52,
+                  sideClear: MediaQuery.paddingOf(context).horizontal / 2 +
+                      (p.forecastSide != 'under' && forecastNow(ha).isNotEmpty ? 36 + 92 + 16 : 36),
                   below: p.forecastSide == 'under' && forecastNow(ha).isNotEmpty
                       ? ForecastRow(items: forecastNow(ha), hourly: p.forecast == 'hourly', h24: p.clock24)
                       : null,
