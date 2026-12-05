@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+The v1.3 release was built from the code before 1.3's features were in, so it had none of them.
+1.3.1 is the real 1.3: everything below.
+
 ## 1.3.0
 
 **Added**
