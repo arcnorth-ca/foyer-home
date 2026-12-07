@@ -3,6 +3,7 @@
 // every push, so the pictures always match the code.
 //
 //   flutter test test/screenshots_test.dart
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -605,6 +606,23 @@ void main() {
     expect(text, contains('nativePollOnce'));
     expect(text, contains('Just before it stopped:'));
     expect(text, contains('Home screen: another app'));
+  });
+
+  // the keyboard takes the bottom ~55% of the screen (as on the tablet): the dialog sits above it
+  testWidgets('renaming with the keyboard up', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'keyboard-rename', HomeScreen(prefs: p, ha: _house(p), startWithControls: true), then: () async {
+      t.view.viewInsets = const FakeViewPadding(bottom: 660);
+      unawaited(askText(t.element(find.byType(HomeScreen)), 'Name on the panel', 'Lights', hint: 'Lights'));
+    });
+  });
+
+  testWidgets('report a problem with the keyboard up', (t) async {
+    final p = _prefs('lakeland');
+    await _shot(t, 'keyboard-report', SettingsScreen(prefs: p, ha: _house(p), topic: 7), then: () async {
+      t.view.viewInsets = const FakeViewPadding(bottom: 660);
+      await t.tap(find.text('Report a problem'));
+    });
   });
 
   testWidgets('a house without floors, in °F', (t) async {

@@ -126,17 +126,20 @@ class _ReportSheetState extends State<ReportSheet> {
         const SizedBox(height: 16),
         GlassField(controller: _what, hint: 'What happened? (e.g. the lock badge stays red)'),
         const SizedBox(height: 14),
-        Container(
-          height: 250,
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0x33000000),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0x1FFFFFFF)),
-          ),
-          child: SingleChildScrollView(
-            child: SelectableText(_text.isEmpty ? 'Putting it together…' : _text, style: ts(13, color: kSoft, height: 1.45)),
+        // shorter when the keyboard leaves less room
+        Flexible(
+          child: Container(
+            constraints: const BoxConstraints(maxHeight: 250),
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0x33000000),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0x1FFFFFFF)),
+            ),
+            child: SingleChildScrollView(
+              child: SelectableText(_text.isEmpty ? 'Putting it together…' : _text, style: ts(13, color: kSoft, height: 1.45)),
+            ),
           ),
         ),
         const SizedBox(height: 14),

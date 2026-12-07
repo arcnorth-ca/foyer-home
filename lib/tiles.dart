@@ -440,25 +440,34 @@ Future<T?> glassDialog<T>(BuildContext context, Widget Function(BuildContext) bo
       transitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (ctx, _, __) => BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Center(
-          child: Material(
-            type: MaterialType.transparency,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: width),
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(30),
-                    color: const Color(0xE6161A2C),
-                    border: Border.all(color: const Color(0x33FFFFFF)),
+        // with the keyboard up, the dialog sits in the space above it, so what's typed shows
+        child: Builder(builder: (ctx) {
+          final keyboard = MediaQuery.viewInsetsOf(ctx).bottom;
+          return AnimatedPadding(
+            padding: EdgeInsets.only(bottom: keyboard),
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            child: Center(
+              child: Material(
+                type: MaterialType.transparency,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: width),
+                  child: Padding(
+                    padding: EdgeInsets.all(keyboard > 0 ? 10 : 24),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(30),
+                        color: const Color(0xE6161A2C),
+                        border: Border.all(color: const Color(0x33FFFFFF)),
+                      ),
+                      child: Padding(padding: EdgeInsets.all(keyboard > 0 ? 20 : 26), child: body(ctx)),
+                    ),
                   ),
-                  child: Padding(padding: const EdgeInsets.all(26), child: body(ctx)),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+        }),
       ),
       transitionBuilder: (ctx, a, _, child) => FadeTransition(
         opacity: a,

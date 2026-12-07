@@ -11,6 +11,10 @@
 - Settings → Tablet says whether Foyer Home is the home screen. As the home screen, Android
   reopens it by itself after a restart, an update or a stop.
 
+**Typing**
+- When the keyboard comes up, the box you're typing in moves above it (renaming, Report a
+  problem and every other text box), so you can see what you're writing.
+
 ## 1.4.1
 
 The v1.4 release was made before 1.4 was merged, so it had none of it. 1.4.1 is the real 1.4:
