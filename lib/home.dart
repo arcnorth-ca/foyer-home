@@ -14,6 +14,7 @@ import 'pin.dart';
 import 'scenes.dart';
 import 'seasons.dart';
 import 'settings.dart';
+import 'stops.dart';
 import 'store.dart';
 import 'tiles.dart';
 import 'weatherfx.dart';
@@ -82,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       ha.retryNow();
       _readBattery();
+      checkHome();
       _touched();
     }
   }

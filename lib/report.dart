@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'glass.dart';
 import 'ha.dart';
+import 'stops.dart';
 import 'store.dart';
 import 'tiles.dart';
 import 'update.dart';
@@ -45,6 +46,18 @@ Future<String> buildReport(HaClient ha, String what, {Size? screen}) async {
         'forecast ${p.forecast} (${p.forecastSide}), holidays ${onOff(p.seasonal)}, Hilo ${onOff(p.hilo)}, '
         'back to the clock after ${p.idleSecs} s, night dim ${dim()}, PIN ${onOff(p.pin.isNotEmpty)}, '
         'update checks ${onOff(p.autoUpdateCheck)}, GitHub token ${p.githubToken.isEmpty ? 'no' : 'yes'}',
+    'Home screen: ${kIsHome.value == null ? '?' : (kIsHome.value! ? 'Foyer Home' : 'another app')} · '
+        'running since ${whenText(kStarted, h24: p.clock24)}',
+    '',
+    if (kStops.isEmpty) 'Stopped unexpectedly: not in the last 2 weeks',
+    if (kStops.isNotEmpty) ...[
+      'Stopped unexpectedly (last 2 weeks):',
+      for (final s in kStops)
+        '  ${whenText(s.time, h24: p.clock24)}: ${s.kind}${s.detail.isEmpty ? '' : ' (${s.detail})'}'
+            '${s.memoryMb > 0 ? ', using ${s.memoryMb} MB' : ''}',
+      if (kStops.first.trace != null) ...['', 'Where it was (${whenText(kStops.first.time, h24: p.clock24)}):', ...kStops.first.trace!.split('\n').take(30)],
+      if (kLastRunStopped && kPrevLog.isNotEmpty) ...['', 'Just before it stopped:', ...prevLogTail(25)],
+    ],
     '',
     'Recent messages:',
     if (kLog.isEmpty) '(none)',

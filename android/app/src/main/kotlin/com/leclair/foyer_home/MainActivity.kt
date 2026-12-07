@@ -1,10 +1,14 @@
 package com.leclair.foyer_home
 
+import android.annotation.TargetApi
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.app.PendingIntent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -18,6 +22,8 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
 
 /**
  * Foyer Home's Android side: keeps the screen on, and answers the "foyer_home" channel
@@ -28,6 +34,7 @@ class MainActivity : FlutterActivity() {
     private var scanResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CrashCatcher.install(File(filesDir, "last-crash.txt"))
         super.onCreate(savedInstanceState)
         // a wall panel never sleeps; Foyer Home dims itself at night instead
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -104,6 +111,8 @@ class MainActivity : FlutterActivity() {
                 "cameras" -> result.success(mapOf("front" to (cameraId(true) >= 0), "back" to (cameraId(false) >= 0)))
                 "scanQr" -> scanQr(call.argument<Boolean>("front") == true, result)
                 "updatePath" -> result.success(File(filesDir, "update.apk").absolutePath)
+                "exits" -> result.success(exits())
+                "isHome" -> result.success(isHome())
                 "installApk" -> result.success(installApk(call.argument<String>("path") ?: ""))
                 else -> result.notImplemented()
             }
@@ -112,6 +121,69 @@ class MainActivity : FlutterActivity() {
 
     private fun prefs() = getSharedPreferences("foyer_home", Context.MODE_PRIVATE)
 
+    /** Whether Foyer Home is the tablet's home screen (so Android reopens it after it stops). */
+    private fun isHome(): Boolean = try {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * Why Foyer Home's earlier runs ended, newest first, as Android recorded it (Android 11 and
+     * later): when, the reason code, Android's description, memory in use, and for a freeze or a
+     * native crash, where it was.
+     */
+    @TargetApi(Build.VERSION_CODES.R)
+    private fun exits(): List<Map<String, Any?>> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        return try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            am.getHistoricalProcessExitReasons(packageName, 0, 12).map { x ->
+                mapOf(
+                    "time" to x.timestamp,
+                    "reason" to x.reason,
+                    "status" to x.status,
+                    "description" to (x.description ?: ""),
+                    "pss" to x.pss,
+                    "trace" to trace(x),
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    @TargetApi(Build.VERSION_CODES.R)
+    private fun trace(x: ApplicationExitInfo): String? {
+        val anr = x.reason == ApplicationExitInfo.REASON_ANR
+        if (!anr && x.reason != ApplicationExitInfo.REASON_CRASH_NATIVE) return null
+        return try {
+            val bytes = x.traceInputStream?.use { s ->
+                val buf = ByteArray(1 shl 20)
+                var n = 0
+                while (n < buf.size) {
+                    val r = s.read(buf, n, buf.size - n)
+                    if (r < 0) break
+                    n += r
+                }
+                buf.copyOf(n)
+            } ?: return null
+            if (anr) {
+                // the main thread's stack: where it was stuck
+                val lines = String(bytes).lines()
+                val start = lines.indexOfFirst { it.startsWith("\"main\"") }
+                if (start < 0) null else lines.drop(start).takeWhile { it.isNotBlank() }.take(40).joinToString("\n")
+            } else {
+                // a tombstone (binary on newer Android): its readable bits that name the crash
+                Regex("[\\x20-\\x7e]{6,}").findAll(String(bytes, Charsets.ISO_8859_1)).map { it.value }
+                    .filter { v -> listOf(".so", "Abort", "abort", "SIG", "signal", "Cause", "fault").any { v.contains(it) } }
+                    .distinct().take(30).joinToString("\n")
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
     /** The camera facing the room (front) or the wall (back), or -1 if there isn't one. */
     @Suppress("DEPRECATION")
     private fun cameraId(front: Boolean): Int {
@@ -214,6 +286,31 @@ class MainActivity : FlutterActivity() {
             "started"
         } catch (e: Exception) {
             "error"
+        }
+    }
+}
+
+/**
+ * Notes a crash on the Android side (when, the thread and the stack) in last-crash.txt for the
+ * next start to report, then lets Android handle it as usual.
+ */
+class CrashCatcher(private val file: File, private val previous: Thread.UncaughtExceptionHandler?) :
+    Thread.UncaughtExceptionHandler {
+    override fun uncaughtException(t: Thread, e: Throwable) {
+        try {
+            val sw = StringWriter()
+            e.printStackTrace(PrintWriter(sw))
+            file.writeText("${System.currentTimeMillis()}\n${t.name}\n$sw")
+        } catch (_: Throwable) {
+        }
+        previous?.uncaughtException(t, e)
+    }
+
+    companion object {
+        fun install(file: File) {
+            val current = Thread.getDefaultUncaughtExceptionHandler()
+            if (current is CrashCatcher) return
+            Thread.setDefaultUncaughtExceptionHandler(CrashCatcher(file, current))
         }
     }
 }

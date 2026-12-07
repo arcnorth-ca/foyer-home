@@ -20,6 +20,7 @@ import 'package:foyer_home/settings.dart';
 import 'package:foyer_home/setup.dart';
 import 'package:foyer_home/report.dart';
 import 'package:foyer_home/scenes.dart';
+import 'package:foyer_home/stops.dart';
 import 'package:foyer_home/store.dart';
 import 'package:foyer_home/tiles.dart';
 import 'package:foyer_home/update.dart';
@@ -553,6 +554,57 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
       await t.enterText(find.byType(TextField), 'The lock badge stayed red after I locked the door');
     });
+  });
+
+  void fakeStop() {
+    kStops
+      ..clear()
+      ..add(Stop(DateTime.now().subtract(const Duration(hours: 9, minutes: 20)), 'froze and Android closed it',
+          'Input dispatching timed out',
+          trace: '"main" prio=5 tid=1 Native\n  at android.os.MessageQueue.nativePollOnce(Native method)\n'
+              '  at io.flutter.embedding.engine.FlutterJNI.nativeSurfaceChanged',
+          memoryMb: 412))
+      ..add(Stop(DateTime.now().subtract(const Duration(days: 3, hours: 2)), 'was closed by Android to free memory', '',
+          memoryMb: 655));
+    kLastRunStopped = true;
+    kPrevLog = ['12-06 02:51:10  Lost the connection to Home Assistant', '12-06 02:51:14  Connected to Home Assistant 2026.12.1'];
+    kIsHome.value = false;
+  }
+
+  void clearStops() {
+    kStops.clear();
+    kLastRunStopped = false;
+    kPrevLog = const [];
+    kIsHome.value = null;
+  }
+
+  testWidgets('about, after it stopped', (t) async {
+    final p = _prefs('lakeland');
+    fakeStop();
+    addTearDown(clearStops);
+    await _shot(t, 'settings-about-stopped', SettingsScreen(prefs: p, ha: _house(p), topic: 7));
+  });
+
+  testWidgets('tablet, the home screen', (t) async {
+    final p = _prefs('lakeland');
+    kIsHome.value = true;
+    addTearDown(() => kIsHome.value = null);
+    await _shot(t, 'settings-tablet-home', SettingsScreen(prefs: p, ha: _house(p), topic: 3));
+  });
+
+  test('the report says why it stopped, and what came just before', () async {
+    final p = Prefs()
+      ..url = 'http://192.168.2.10:8123'
+      ..token = 'eyJhbGciOiJIUzI1NiJ9.secret.token'
+      ..loaded = true;
+    fakeStop();
+    final text = await buildReport(HaClient(p), 'test');
+    clearStops();
+    expect(text, contains('froze and Android closed it (Input dispatching timed out), using 412 MB'));
+    expect(text, contains('was closed by Android to free memory, using 655 MB'));
+    expect(text, contains('nativePollOnce'));
+    expect(text, contains('Just before it stopped:'));
+    expect(text, contains('Home screen: another app'));
   });
 
   testWidgets('a house without floors, in °F', (t) async {

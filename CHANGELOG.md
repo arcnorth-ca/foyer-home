@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.2
+
+**Why it stopped**
+- Settings → About shows how long Foyer Home has been running, and when it last stopped
+  unexpectedly: crashed, froze, or was closed by Android to free memory.
+- Report a problem now says why it stopped each time in the last 2 weeks (with the memory it was
+  using), where it was when it crashed or froze, and its last messages before it did. The
+  messages are kept on the tablet so they survive the stop.
+- Settings → Tablet says whether Foyer Home is the home screen. As the home screen, Android
+  reopens it by itself after a restart, an update or a stop.
+
 ## 1.4.1
 
 The v1.4 release was made before 1.4 was merged, so it had none of it. 1.4.1 is the real 1.4:

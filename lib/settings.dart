@@ -8,6 +8,7 @@ import 'pin.dart';
 import 'report.dart';
 import 'scenes.dart';
 import 'seasons.dart';
+import 'stops.dart';
 import 'store.dart';
 import 'tiles.dart';
 import 'update.dart';
@@ -423,12 +424,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           trailing: Switch(value: p.reportBattery, onChanged: (v) => p.save((x) => x.reportBattery = v)),
           onTap: () => p.save((x) => x.reportBattery = !x.reportBattery),
         ),
-        SettingRow(
-          icon: Icons.home_outlined,
-          title: 'Make Foyer Home the home screen',
-          subtitle: 'So it comes back after a restart or when someone presses Home. Pick Foyer Home in the list.',
-          value: 'Open',
-          onTap: () => kChannel.invokeMethod('homeSettings').catchError((Object _) => null),
+        ValueListenableBuilder<bool?>(
+          valueListenable: kIsHome,
+          builder: (context, home, _) => SettingRow(
+            icon: Icons.home_outlined,
+            title: home == true ? 'Foyer Home is the home screen' : 'Make Foyer Home the home screen',
+            subtitle: home == true
+                ? 'Android opens it again by itself after a restart, an update or if it ever stops'
+                : 'So it comes back by itself after a restart, an update or if it ever stops, and when someone presses Home. '
+                    'Pick Foyer Home in the list.',
+            value: home == true ? 'Change' : 'Open',
+            onTap: () => kChannel.invokeMethod('homeSettings').catchError((Object _) => null),
+          ),
         ),
       ];
 
@@ -640,6 +647,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // ---------------------------------------------------------------- About
 
+  /// How long Foyer Home has been running, and when it last stopped unexpectedly (and why).
+  Widget _runningRow(BuildContext context) {
+    final last = kStops.isEmpty ? null : kStops.first;
+    final notHome = kIsHome.value == false ? " It isn't the home screen, so Android won't reopen it by itself (Settings → Tablet)." : '';
+    return SettingRow(
+      icon: last == null ? Icons.check_circle_outline : Icons.history,
+      title: 'Running since ${whenText(kStarted, h24: p.clock24)}',
+      subtitle: last == null
+          ? 'No unexpected stops in the last 2 weeks.$notHome'
+          : 'Before that, it ${last.kind} ${whenText(last.time, h24: p.clock24)}'
+              '${kStops.length > 1 ? ' (${kStops.length} times in 2 weeks)' : ''}. Report a problem has the details.$notHome',
+      onTap: last == null ? null : () => showReport(context, ha),
+    );
+  }
+
   List<Widget> _about(BuildContext context) => [
         SettingRow(icon: Icons.cottage_outlined, title: 'Foyer Home', subtitle: 'A calm wall panel for Home Assistant', value: _version),
         const SettingRow(
@@ -647,6 +669,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: 'Scenery',
           subtitle: "From Foyer TV. Photos by Christian Joudrey, John Fowler and Jonny Gios on Unsplash",
         ),
+        _runningRow(context),
         SettingRow(
           icon: Icons.bug_report_outlined,
           title: 'Report a problem',

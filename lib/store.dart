@@ -1,6 +1,8 @@
 // Settings (kept on the tablet) and the few Android bits, all through one method channel
 // that MainActivity.kt answers.
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -17,7 +19,24 @@ void logLine(String message) {
   String two(int n) => n.toString().padLeft(2, '0');
   kLog.add('${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}  $message');
   if (kLog.length > 150) kLog.removeRange(0, kLog.length - 150);
+  _saveLogSoon();
 }
+
+/// Where the messages are kept too, so after Foyer Home stops unexpectedly the next start can
+/// tell what happened just before (set by startStops once it has read the last run's).
+File? kLogFile;
+Timer? _logSave;
+
+void _saveLogSoon() {
+  if (kLogFile == null || _logSave != null) return;
+  _logSave = Timer(const Duration(seconds: 2), () {
+    _logSave = null;
+    unawaited(kLogFile?.writeAsString(kLog.join('\n')).then((_) {}, onError: (Object _) {}));
+  });
+}
+
+/// Saves the messages now (after setting kLogFile).
+void saveLogNow() => _saveLogSoon();
 
 /// The tablet: manufacturer, model, Android version (empty when it can't say).
 Future<Map<String, dynamic>> deviceInfo() async {

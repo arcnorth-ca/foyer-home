@@ -6,12 +6,14 @@
 //   tiles.dart     the light / thermostat / plug / lock tiles and the dialogs
 //   scenes.dart    Foyer TV's photo scenery and big clock
 //   setup.dart     first run;  settings.dart  Settings;  store.dart  saved settings and Android bits
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'glass.dart';
 import 'ha.dart';
 import 'home.dart';
 import 'setup.dart';
+import 'stops.dart';
 import 'store.dart';
 import 'update.dart';
 
@@ -32,6 +34,8 @@ void main() {
     logLine('Error: $e');
     return false;
   };
+  // why the last run ended (crash, freeze…) and its last messages, for Report a problem
+  unawaited(startStops());
   final prefs = Prefs();
   runApp(FoyerHomeApp(prefs: prefs, ha: HaClient(prefs)));
 }
