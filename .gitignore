@@ -4,3 +4,10 @@ build/
 .idea/
 *.iml
 .DS_Store
+
+# never commit a signing key or its passwords
+*.jks
+*.keystore
+key.properties
+local.properties
+*.apk

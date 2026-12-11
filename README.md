@@ -1,72 +1,141 @@
 # Foyer Home
 
-A calm wall panel for **Home Assistant**, in the style of [Foyer TV](https://github.com/arcnorth-ca/Foyer):
-the same scenery with the big clock tucked behind the mountains, the same frosted glass, the same
-Plus Jakarta Sans. Made for a 10" Android tablet.
+A calm wall panel for **[Home Assistant](https://www.home-assistant.io)**, for an Android tablet.
+When nobody's using it, it's a clock on a photo, with the time tucked behind the mountains like an
+iPhone's lock screen. Touch it and your house is there: a tab per floor, a card per room.
 
-![The clock](docs/screenshots/clock.png)
-![Main Floor](docs/screenshots/main-floor.png)
+It's the sister app of [Foyer TV](https://github.com/arcnorth-ca/Foyer), and has the same scenery,
+frosted glass and Plus Jakarta Sans.
+
+![The clock](docs/screenshots/clock.jpg)
+
+| | |
+| --- | --- |
+| ![A floor's rooms](docs/screenshots/main-floor.jpg) | ![Hold a tile for its panel](docs/screenshots/panel-controls.jpg) |
+| ![Schedules](docs/screenshots/panel-schedule.jpg) | ![Settings](docs/screenshots/settings.jpg) |
 
 ## What it does
 
-- **The clock**: when nobody's using it, the panel is Foyer TV's home screen: scenery that changes
-  through the day (using Home Assistant's sunrise and sunset), the time and date, a greeting with the
-  weather from Home Assistant, how warm it is inside, how many lights are on, and a glass dock with
-  your floors.
-- **The controls**: touch it and the scenery blurs behind a tab for each floor, filters (All, Lights,
-  Climate, Plugs, Locks) and a glass card for each room. Rooms share out the screen so a floor fits
-  without scrolling; bigger rooms get more width.
-  - Lights: tap to switch, slide a finger across to dim, hold for colour.
-  - Thermostats: − and +, sent once you stop tapping.
-  - Plugs: tap to switch. Locks: tap, then confirm.
-  - Hold any tile to rename it or hide it from the panel.
-- **Back to the clock** after 90 seconds untouched (you choose), and **dims itself at night**.
-  The moon button dims it right away; a touch brings it back (that first touch only wakes it).
-- **Floors and rooms come from Home Assistant** (Settings → Areas, labels & zones), so a new light
-  in the kitchen shows up by itself. It leaves out light-strip segments, music modes and the water
-  heater on its own; Settings → Hidden items changes that.
-- **Battery in Home Assistant**: sends `sensor.foyer_home_battery` every few minutes, for a smart plug
-  that keeps the tablet's battery between 20% and 80%.
-- **Kiosk**: full screen, screen always on, and it can be the tablet's home app so it's always there.
-- **Forecast** down the right of the clock (next days or next hours), from Home Assistant's weather.
-- **Hilo challenges**: a banner above the floors when Hydro-Québec announces one, from the
-  [Hilo integration](https://github.com/dvd-dev/hilo) (`sensor.defi_hilo`).
-- **Updates itself** from this repo's GitHub releases (Settings → Updates). While the repo is private,
-  it needs a read-only GitHub token (fine-grained, Contents: read, this repo only).
+**The clock**
+- Scenery that changes through the day, following your sunrise and sunset in Home Assistant, with
+  the big clock placed on each photo so the scenery only tucks a little into the digits.
+- A greeting with the weather and the forecast, the temperature inside, how many lights are on,
+  the tablet's battery, and a glass dock with your floors.
+- The weather on the scenery: rain, storms, snow, sleet and mist when it's doing that outside.
+- A badge for each lock: green when locked, red when unlocked, with its battery. Tap to lock.
+- Holidays: Valentine's Day, St. Patrick's Day, Easter, Halloween, Christmas and New Year.
+- Dims itself at night, and works in landscape and portrait.
 
-## Setting up the tablet
+**The controls**
+- A tab per floor, filters (All, Lights, Climate, Plugs, Locks) and a glass card per room, shared
+  out so a floor fits the screen without scrolling.
+- Lights: tap to switch, slide to dim, hold for colour. Thermostats: − and +. Plugs, and locks
+  (tap, then confirm).
+- Hold any tile for its panel: its controls, rename or hide it, and **schedules** (lights on at
+  7:00 on weekdays, the door locked at 11 PM…). Schedules are saved in Home Assistant as ordinary
+  automations, so they run even when the tablet is off.
+- Floors, rooms and devices come from Home Assistant, so a new light shows up by itself.
 
-1. Install `FoyerHome.apk` (from the latest build's downloads).
-2. Open it, tap **Let's start**, type Home Assistant's address (`http://192.168.2.x:8123`) and paste a
-   long-lived access token (your profile in Home Assistant → Security → Long-lived access tokens).
-3. Hold the gear → Settings → Tablet → **Make Foyer Home the home screen**, and pick Foyer Home.
+**For a tablet on the wall**
+- Full screen, always on, back to the clock after a while untouched, and it can be the tablet's
+  home screen so it's always what's showing.
+- An optional PIN for unlocking doors, opening Settings and changing automations.
+- Updates itself from this repo's releases.
+- Settings → About → Report a problem puts together what's needed to sort out a problem (versions,
+  the connection, why it last stopped), without your token or address.
+- Optional extras: the tablet's battery sent to Home Assistant (`sensor.foyer_home_battery`, for a
+  smart plug that keeps it between 20% and 80%), and Hydro-Québec
+  [Hilo](https://github.com/dvd-dev/hilo) challenges as a banner.
 
-Give your floors a **level** in Home Assistant (Up Stairs 1, Main Floor 0, Basement -1, Sub Basement -2)
-so the tabs go top to bottom.
+## What you need
 
-## Signing (once)
+- An **Android tablet**, Android 8 or newer. It's made for a 10" one, but any size works.
+- **Home Assistant**, on your network or reachable from it.
+- A **long-lived access token**: in Home Assistant, click your name (bottom left) → Security →
+  Long-lived access tokens → Create token. To save schedules from the panel, the token needs to
+  belong to an administrator.
 
-Run `bash tools/setup-ci.sh` on the Mac that has `~/.leclair-signing` (Foyer TV's key). It gives
-GitHub the key, so every build is signed the same way and one version can install over another.
-Until then each build gets a throwaway test key; a tablet with one of those needs the app
-uninstalled once before a properly signed build goes on.
+## Install
 
-## How it's built
+1. On the tablet, open the [latest release](https://github.com/arcnorth-ca/foyer-home/releases/latest)
+   and download **FoyerHome.apk**. Open it, and let the browser install apps when Android asks.
+2. Open Foyer Home, tap **Let's start**, and type Home Assistant's address, like
+   `http://192.168.1.10:8123` (the same one you use in a browser at home).
+3. Paste the access token, or tap **Scan QR code** and scan the one Home Assistant shows when you
+   create the token.
+4. Hold the gear → Settings → Tablet → **Make Foyer Home the home screen**, and pick Foyer Home.
+   Android then brings it back by itself after a restart, an update or a crash.
 
-Flutter with no packages (like Foyer TV): Home Assistant over its WebSocket API with `dart:io`, and one
-method channel to `MainActivity.kt` for settings, battery, brightness and the home-app screen.
-Every push to GitHub makes the Android project, checks the code, draws the screenshots
-(`test/screenshots_test.dart`) and builds `FoyerHome.apk`; both are downloads on the run's page.
-Publishing a release on GitHub builds it too and attaches `FoyerHome.apk` to the release (the tag `v1.2` makes version 1.2).
+After that, it updates itself: a note shows on the clock when there's a new version, and
+Settings → Updates installs it.
+
+### Make the most of it in Home Assistant
+
+- **Floors**: Settings → Areas, labels & zones → Floors. Give each a **level** (Upstairs 1,
+  Main floor 0, Basement −1) so the tabs go top to bottom. Without floors, it shows one tab.
+- **Areas**: put each light, thermostat, plug and lock in an area. Anything without one shows in a
+  "No room" room.
+- **Weather**: any weather integration gives the greeting, the forecast and the weather on the scenery.
+
+## Privacy
+
+Foyer Home talks to two places: **your Home Assistant**, and **GitHub**, to check for new versions
+every 6 hours (no account, nothing about you or your house is sent). Your address and token stay on
+the tablet. Nothing is collected, and a problem report is only sent if you send it yourself.
+
+## Problems?
+
+- **Can't connect**: check the address in a browser on the tablet first. Use `http://` unless
+  Home Assistant has a certificate, and include the port (`:8123`).
+- **Something's off**: Settings → About → **Report a problem**, then **Copy**, and paste it into a
+  [new issue](https://github.com/arcnorth-ca/foyer-home/issues/new/choose) with what you saw.
+  It leaves out your token and any remote address.
+
+## Building it yourself
+
+Foyer Home is Flutter with no packages: it talks to Home Assistant over its WebSocket API with
+`dart:io`, and to Android through one method channel (`MainActivity.kt`). The repo holds only the
+app's own files; the Android project is made fresh by `flutter create` on each build.
+
+```sh
+flutter create --platforms=android --org com.leclair --project-name foyer_home build_android
+rm -rf build_android/lib build_android/test
+cp -R lib test pubspec.yaml analysis_options.yaml fonts scenes licenses build_android/
+cp -R android/. build_android/android/
+python3 tools/patch_android.py build_android
+cd build_android && flutter test && flutter build apk --release
+```
+
+GitHub does the same on every push ([`.github/workflows/build.yml`](.github/workflows/build.yml)):
+it checks the code, runs the tests, draws the screenshots (`test/screenshots_test.dart`, kept on
+the `screenshots` branch) and builds `FoyerHome.apk`. Publishing a release builds it too and attaches
+the APK; the tag (`v1.5.0`) must match `VERSION`.
+
+Releases are signed with the project's key, which only lives in this repo's secrets. A fork builds
+with a test key, so its APK can't update an installed release (uninstall that first). To sign
+your own builds the same way every time, see [`tools/setup-ci.sh`](tools/setup-ci.sh).
 
 | File | What's in it |
 | --- | --- |
-| `lib/ha.dart` | the Home Assistant connection, floors, rooms, tiles and actions |
+| `lib/ha.dart` | the Home Assistant connection: floors, rooms, tiles, actions, automations |
 | `lib/home.dart` | the clock face and the controls |
-| `lib/tiles.dart` | the tiles, and the hold-for-more card |
-| `lib/scenes.dart` | Foyer TV's photo scenery and big clock |
-| `lib/setup.dart`, `lib/settings.dart` | first run and Settings |
-| `lib/store.dart` | saved settings and the Android bits |
+| `lib/scenes.dart` | the scenery and the big clock |
+| `lib/tiles.dart`, `lib/panel.dart` | the tiles, and the panel you get by holding one |
+| `lib/automations.dart` | schedules, saved as Home Assistant automations |
+| `lib/settings.dart`, `lib/setup.dart` | Settings and the first-run setup |
+| `lib/update.dart` | updates from GitHub releases |
+| `lib/report.dart`, `lib/stops.dart` | Report a problem, and why the app last stopped |
+| `android/` | the Android side (`MainActivity.kt`) and the manifest |
 
-Scenery photos come from Foyer TV (Christian Joudrey, John Fowler and Jonny Gios on Unsplash).
-Font: Plus Jakarta Sans (SIL Open Font License, `fonts/OFL.txt`).
+## Credits and license
+
+Foyer Home is under the [MIT License](LICENSE).
+
+- Font: [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans), SIL Open Font License
+  ([`fonts/OFL.txt`](fonts/OFL.txt)).
+- Scenery: from Foyer TV, photos by Christian Joudrey, John Fowler and Jonny Gios on
+  [Unsplash](https://unsplash.com/license).
+- QR code scanner: [ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded),
+  Apache License 2.0 ([`licenses/`](licenses)).
+
+Foyer Home isn't made by or affiliated with Home Assistant or Nabu Casa.

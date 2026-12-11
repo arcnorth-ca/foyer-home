@@ -197,7 +197,7 @@ class HaError implements Exception {
   String toString() => message;
 }
 
-/// "http://192.168.2.20:8123" from whatever was typed.
+/// "http://192.168.1.10:8123" from whatever was typed.
 String normBase(String typed) {
   var u = typed.trim();
   while (u.endsWith('/')) {

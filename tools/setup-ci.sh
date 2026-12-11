@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# One-time, on the Mac that has your signing key (~/.leclair-signing, the same key as Foyer TV):
-# gives GitHub the key so every Foyer Home build is signed with it. Without it, each build gets
-# a throwaway test key and the tablet can't install one build over another (so no self-updates).
-# Usage: bash tools/setup-ci.sh
+# One-time, on the computer that has your Android signing key: gives GitHub the key (as the
+# repo's secrets FOYER_KEYSTORE_B64, FOYER_STORE_PASSWORD, FOYER_KEY_PASSWORD, FOYER_KEY_ALIAS)
+# so every build is signed with it. Without it, each build gets a throwaway test key, and an
+# installed copy can't update to a build signed with another key (so no self-updates).
+#
+# The key folder holds key.properties (storeFile, storePassword, keyPassword, keyAlias) and the
+# keystore. Usage, for your own fork:
+#   FOYER_HOME_REPO=you/foyer-home FOYER_SIGNING_DIR=~/my-signing bash tools/setup-ci.sh
 set -e
 REPO="${FOYER_HOME_REPO:-arcnorth-ca/foyer-home}"
-SIGN="$HOME/.leclair-signing"
+SIGN="${FOYER_SIGNING_DIR:-$HOME/.leclair-signing}"
 command -v gh >/dev/null || { echo "Install the GitHub CLI first:  brew install gh && gh auth login"; exit 1; }
 [ -f "$SIGN/key.properties" ] || { echo "No signing key in $SIGN"; exit 1; }
 prop() { grep "^$1=" "$SIGN/key.properties" | head -1 | cut -d= -f2-; }

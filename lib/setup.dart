@@ -138,7 +138,7 @@ class _SetupScreenState extends State<SetupScreen> {
               const SizedBox(height: 34),
               Text('1.  Home Assistant\'s address', style: ts(20, weight: FontWeight.w600)),
               const SizedBox(height: 10),
-              GlassField(controller: _url, hint: 'http://192.168.2.20:8123', keyboard: TextInputType.url),
+              GlassField(controller: _url, hint: 'http://192.168.1.10:8123', keyboard: TextInputType.url),
               const SizedBox(height: 28),
               Text('2.  An access token', style: ts(20, weight: FontWeight.w600)),
               const SizedBox(height: 6),

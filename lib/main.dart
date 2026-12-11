@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'glass.dart';
 import 'ha.dart';
 import 'home.dart';
+import 'licenses.dart';
 import 'setup.dart';
 import 'stops.dart';
 import 'store.dart';
@@ -36,6 +37,7 @@ void main() {
   };
   // why the last run ended (crash, freeze…) and its last messages, for Report a problem
   unawaited(startStops());
+  addLicenses();
   final prefs = Prefs();
   runApp(FoyerHomeApp(prefs: prefs, ha: HaClient(prefs)));
 }

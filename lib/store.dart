@@ -133,7 +133,6 @@ class Prefs extends ChangeNotifier {
 
   // Updates from GitHub
   bool autoUpdateCheck = true;
-  String githubToken = ''; // read-only, only while the repo is private
 
   // Screen
   bool nightDim = true;
@@ -209,7 +208,6 @@ class Prefs extends ChangeNotifier {
         'pinAutomations': pinAutomations,
         'hilo': hilo,
         'autoUpdateCheck': autoUpdateCheck,
-        'githubToken': githubToken,
         'nightDim': nightDim,
         'dimFrom': dimFrom,
         'dimTo': dimTo,
@@ -239,7 +237,6 @@ class Prefs extends ChangeNotifier {
     pinAutomations = j['pinAutomations'] as bool? ?? pinAutomations;
     hilo = j['hilo'] as bool? ?? hilo;
     autoUpdateCheck = j['autoUpdateCheck'] as bool? ?? autoUpdateCheck;
-    githubToken = j['githubToken'] as String? ?? githubToken;
     nightDim = j['nightDim'] as bool? ?? nightDim;
     dimFrom = (j['dimFrom'] as num?)?.toInt() ?? dimFrom;
     dimTo = (j['dimTo'] as num?)?.toInt() ?? dimTo;

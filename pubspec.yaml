@@ -20,6 +20,8 @@ flutter:
   uses-material-design: true
   assets:
     - scenes/
+    - fonts/OFL.txt
+    - licenses/Apache-2.0.txt
   fonts:
     - family: PlusJakartaSans
       fonts:

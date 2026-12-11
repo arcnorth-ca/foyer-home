@@ -1,0 +1,25 @@
+name: Something's not right
+description: Foyer Home does something wrong, crashes, or won't connect
+labels: [problem]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what Foyer Home did instead. A photo of the screen helps.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: The report from the tablet
+      description: >
+        Settings → About → Report a problem → Copy, then paste it here. It has the versions, the
+        connection and why the app last stopped, and leaves out your token and any remote address.
+      render: text
+  - type: input
+    id: tablet
+    attributes:
+      label: Tablet
+      description: Only if the report won't open. The make and model, and the Android version.
+      placeholder: Lenovo Tab M10, Android 13

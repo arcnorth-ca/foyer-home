@@ -20,6 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Not covered by this license: the font Plus Jakarta Sans (fonts/, server/static/fonts/: SIL Open
-Font License, see OFL.txt) and the scene photos (scenes/, server/static/bg/: their photographers'
-own licenses, e.g. the Unsplash License).
+Not covered by this license: the font Plus Jakarta Sans (fonts/: SIL Open Font License, see
+fonts/OFL.txt), the scene photos (scenes/: their photographers' own licenses, the Unsplash
+License) and the QR code scanner built into the app (ZXing Android Embedded: Apache License 2.0,
+see licenses/).

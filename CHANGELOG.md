@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0
+
+**Foyer Home is open source**, at github.com/arcnorth-ca/foyer-home, under the MIT License.
+- Updates come straight from the public releases: the GitHub access token is gone from
+  Settings → Updates (a saved one is forgotten).
+- Settings → About → **Open source** shows the licenses: Foyer Home's, the font's, the QR
+  scanner's and the photo credits.
+- Report a problem says where to get help: paste the report into a new issue on GitHub.
+- The address example in setup is a generic one.
+
 ## 1.4.2
 
 **Why it stopped**

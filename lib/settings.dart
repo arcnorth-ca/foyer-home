@@ -8,6 +8,7 @@ import 'pin.dart';
 import 'report.dart';
 import 'scenes.dart';
 import 'seasons.dart';
+import 'licenses.dart';
 import 'stops.dart';
 import 'store.dart';
 import 'tiles.dart';
@@ -137,7 +138,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: 'Where Home Assistant is on your network',
         value: p.url,
         onTap: () async {
-          final v = await askText(context, 'Home Assistant address', p.url, hint: 'http://192.168.2.20:8123');
+          final v = await askText(context, 'Home Assistant address', p.url, hint: 'http://192.168.1.10:8123');
           if (v == null || v.trim().isEmpty) return;
           await p.save((x) => x.url = normBase(v));
           await ha.restart();
@@ -491,7 +492,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _updateMsg = '';
     });
     try {
-      final u = await checkForUpdate(kVersion.value, p.githubToken);
+      final u = await checkForUpdate(kVersion.value);
       kUpdate.value = u;
       _updateMsg = u == null ? "You're up to date." : '';
     } catch (e) {
@@ -507,7 +508,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _updateMsg = '';
     });
     try {
-      final r = await downloadAndInstall(u, p.githubToken, (x) {
+      final r = await downloadAndInstall(u, (x) {
         if (mounted) setState(() => _progress = x);
       });
       _updateMsg = switch (r) {
@@ -524,7 +525,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   List<Widget> _updates(BuildContext context) {
     final u = kUpdate.value;
-    final tok = cleanToken(p.githubToken);
     return [
       if (u != null) ...[
         SettingRow(
@@ -565,17 +565,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: 'Every 6 hours; a note shows on the clock when there is one',
         trailing: Switch(value: p.autoUpdateCheck, onChanged: (v) => p.save((x) => x.autoUpdateCheck = v)),
         onTap: () => p.save((x) => x.autoUpdateCheck = !x.autoUpdateCheck),
-      ),
-      SettingRow(
-        icon: Icons.vpn_key_outlined,
-        title: 'GitHub access token',
-        subtitle: 'Only while the repo is private: a fine-grained token with read access to its contents',
-        value: tok.isEmpty ? 'None' : '•••• ${tok.length > 6 ? tok.substring(tok.length - 6) : ''}',
-        onTap: () async {
-          final v = await askText(context, 'GitHub access token', '', hint: 'github_pat_…');
-          if (v == null) return;
-          await p.save((x) => x.githubToken = cleanToken(v));
-        },
       ),
     ];
   }
@@ -667,7 +656,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SettingRow(
           icon: Icons.photo_outlined,
           title: 'Scenery',
-          subtitle: "From Foyer TV. Photos by Christian Joudrey, John Fowler and Jonny Gios on Unsplash",
+          subtitle: 'From Foyer TV. $kPhotoCredits',
+        ),
+        SettingRow(
+          icon: Icons.code,
+          title: 'Open source',
+          subtitle: 'MIT license, at $kRepoUrl. The font, the photos and the QR scanner have their own licenses.',
+          value: 'Licenses',
+          onTap: () => showLicensePage(context: context, applicationName: 'Foyer Home', applicationVersion: kVersion.value),
         ),
         _runningRow(context),
         SettingRow(

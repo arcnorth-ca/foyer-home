@@ -1,4 +1,4 @@
-// Draws the real screens with sample data shaped like Matthew's house and saves them as
+// Draws the real screens with a sample house and saves them as
 // PNGs in docs/screenshots (2000 x 1200, the tablet's own size). GitHub runs this on
 // every push, so the pictures always match the code.
 //
@@ -666,14 +666,12 @@ void main() {
     final p = Prefs()
       ..url = 'https://abcdef123456.ui.nabu.casa'
       ..token = 'eyJhbGciOiJIUzI1NiJ9.secret.token'
-      ..githubToken = 'github_pat_SECRET123456'
       ..loaded = true;
     kLog
       ..clear()
       ..add('Connecting failed: https://abcdef123456.ui.nabu.casa eyJhbGciOiJIUzI1NiJ9.secret.token');
     final text = await buildReport(HaClient(p), 'test');
     expect(text.contains('eyJhbGciOiJIUzI1NiJ9.secret.token'), isFalse);
-    expect(text.contains('github_pat_SECRET123456'), isFalse);
     expect(text.contains('abcdef123456.ui.nabu.casa'), isFalse);
     expect(text, contains('remote'));
     kLog.clear();

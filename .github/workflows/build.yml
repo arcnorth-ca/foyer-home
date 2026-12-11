@@ -30,11 +30,6 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    env:
-      KEYSTORE_B64: ${{ secrets.FOYER_KEYSTORE_B64 }}
-      STORE_PASSWORD: ${{ secrets.FOYER_STORE_PASSWORD }}
-      KEY_PASSWORD: ${{ secrets.FOYER_KEY_PASSWORD }}
-      KEY_ALIAS: ${{ secrets.FOYER_KEY_ALIAS }}
     steps:
       - uses: actions/checkout@v4
 
@@ -68,14 +63,20 @@ jobs:
           rm -rf build_android/lib build_android/test
           cp -R lib test build_android/
           cp pubspec.yaml analysis_options.yaml build_android/
-          cp -R fonts scenes build_android/
+          cp -R fonts scenes licenses build_android/
           cp -R android/. build_android/android/
           python3 tools/patch_android.py build_android
 
+      # the signing secrets are only given to this step, nothing else in the build sees them
       - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.FOYER_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.FOYER_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.FOYER_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.FOYER_KEY_ALIAS }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then
-            echo "::warning::No signing key in GitHub's secrets yet (run tools/setup-ci.sh on the Mac). Building with a test key: it installs, but can't update an installed copy."
+            echo "::warning::No signing key in this repo's secrets (a fork, or tools/setup-ci.sh not run yet). Building with a test key: it installs, but can't update a copy signed with another key."
             exit 0
           fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/foyer.jks"
@@ -93,9 +94,9 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
 
+      # the tests and the screenshots: a failing test stops the build, so it never reaches a release
       - name: Screenshots
         id: shots
-        continue-on-error: true
         working-directory: build_android
         run: flutter test test/screenshots_test.dart
 

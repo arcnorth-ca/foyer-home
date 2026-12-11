@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'glass.dart';
 import 'ha.dart';
+import 'licenses.dart';
 import 'stops.dart';
 import 'store.dart';
 import 'tiles.dart';
@@ -45,7 +46,7 @@ Future<String> buildReport(HaClient ha, String what, {Size? screen}) async {
     'Settings: ${p.clock24 ? '24' : '12'}-hour clock, scenery ${p.scene.isEmpty ? 'by time of day' : p.scene}, '
         'forecast ${p.forecast} (${p.forecastSide}), holidays ${onOff(p.seasonal)}, Hilo ${onOff(p.hilo)}, '
         'back to the clock after ${p.idleSecs} s, night dim ${dim()}, PIN ${onOff(p.pin.isNotEmpty)}, '
-        'update checks ${onOff(p.autoUpdateCheck)}, GitHub token ${p.githubToken.isEmpty ? 'no' : 'yes'}',
+        'update checks ${onOff(p.autoUpdateCheck)}',
     'Home screen: ${kIsHome.value == null ? '?' : (kIsHome.value! ? 'Foyer Home' : 'another app')} · '
         'running since ${whenText(kStarted, h24: p.clock24)}',
     '',
@@ -65,7 +66,7 @@ Future<String> buildReport(HaClient ha, String what, {Size? screen}) async {
   ];
   var text = lines.join('\n');
   // never let a token or Home Assistant's address through, even inside an error message
-  for (final secret in [p.token.trim(), p.githubToken.trim()]) {
+  for (final secret in [p.token.trim()]) {
     if (secret.length >= 8) text = text.replaceAll(secret, '[token]');
   }
   if (host.isNotEmpty && !local) text = text.replaceAll(host, '[home assistant]');
@@ -121,7 +122,9 @@ class _ReportSheetState extends State<ReportSheet> {
   Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Report a problem', style: ts(26, weight: FontWeight.w700)),
         const SizedBox(height: 6),
-        Text("Say what went wrong; the rest is filled in for you. Nothing is sent until you send it.",
+        Text(
+            "Say what went wrong; the rest is filled in for you. Nothing is sent until you send it. "
+            'For help, copy it into a new issue at $kRepoUrl.',
             style: ts(16, color: kSoft, height: 1.4)),
         const SizedBox(height: 16),
         GlassField(controller: _what, hint: 'What happened? (e.g. the lock badge stays red)'),

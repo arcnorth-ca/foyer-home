@@ -1,0 +1,11 @@
+name: An idea
+description: Something Foyer Home could do
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you'd like the panel to do, and what it would help with at home.
+    validations:
+      required: true

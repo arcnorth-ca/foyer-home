@@ -1,9 +1,7 @@
 // Updates straight from this repo's GitHub releases (the same way Foyer TV updates itself):
 // the newest release's tag is the version (v1.1.0), and the FoyerHome.apk attached to it is
 // downloaded and handed to Android's installer. Checked when the app starts and every 6 hours.
-//
-// While the repo is private, GitHub only answers with a read-only access token
-// (Settings › Updates › GitHub access token). A public repo needs none.
+// The repo is public, so no GitHub account is needed.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -26,8 +24,6 @@ final ValueNotifier<UpdateInfo?> kUpdate = ValueNotifier<UpdateInfo?>(null);
 /// The version running now ("1.0.1"), once known.
 final ValueNotifier<String> kVersion = ValueNotifier<String>('');
 
-String cleanToken(String t) => t.replaceAll(RegExp(r'[^A-Za-z0-9_\-]'), '');
-
 HttpClient _client() => HttpClient()
   ..connectionTimeout = const Duration(seconds: 8)
   ..userAgent = 'FoyerHome';
@@ -43,14 +39,12 @@ bool versionGreater(String a, String b) {
 }
 
 /// The newest release if it's newer than [current], otherwise null.
-Future<UpdateInfo?> checkForUpdate(String current, String token) async {
-  token = cleanToken(token);
+Future<UpdateInfo?> checkForUpdate(String current) async {
   final c = _client();
   dynamic j;
   try {
     final req = await c.getUrl(Uri.https('api.github.com', '/repos/$kUpdateRepo/releases/latest'));
     req.headers.set('Accept', 'application/vnd.github+json');
-    if (token.isNotEmpty) req.headers.set('Authorization', 'Bearer $token');
     final res = await req.close().timeout(const Duration(seconds: 12));
     final body = await res.transform(utf8.decoder).join();
     if (res.statusCode >= 400) throw HttpException('HTTP ${res.statusCode}');
@@ -71,29 +65,23 @@ Future<UpdateInfo?> checkForUpdate(String current, String token) async {
     }
   }
   if (apk == null) throw const FormatException('The newest release has no APK yet. Give GitHub a few minutes to build it.');
-  // with a token, through the API (works for a private repo); otherwise the plain link
-  final url = '${token.isNotEmpty ? apk['url'] : apk['browser_download_url']}';
+  final url = '${apk['browser_download_url']}';
   return UpdateInfo(tag, url, '${j['body'] ?? ''}', (apk['size'] as num?)?.toInt() ?? 0);
 }
 
-/// Downloads the APK (following GitHub's redirect without passing the token on) and starts
-/// the install. Returns 'started', 'needsPermission' (Android asks to allow installs from
-/// Foyer Home first; then try again) or 'error'.
-Future<String> downloadAndInstall(UpdateInfo u, String token, void Function(double) onProgress) async {
+/// Downloads the APK (following GitHub's redirect to its file storage) and starts the install.
+/// Returns 'started', 'needsPermission' (Android asks to allow installs from Foyer Home first;
+/// then try again) or 'error'.
+Future<String> downloadAndInstall(UpdateInfo u, void Function(double) onProgress) async {
   final path = await kChannel.invokeMethod<String>('updatePath') ?? '';
   if (path.isEmpty) return 'error';
-  token = u.url.contains('/releases/download/') ? '' : cleanToken(token);
   final c = _client();
   try {
     var uri = Uri.parse(u.url);
     var done = false;
     for (var hop = 0; hop < 6 && !done; hop++) {
       final req = await c.getUrl(uri);
-      req.followRedirects = false; // the token never goes to another host
-      if (uri.host == 'api.github.com') {
-        req.headers.set('Accept', 'application/octet-stream');
-        if (token.isNotEmpty) req.headers.set('Authorization', 'Bearer $token');
-      }
+      req.followRedirects = false; // followed below, at most 6 times
       final res = await req.close();
       if (res.isRedirect) {
         final loc = res.headers.value('location');
@@ -127,11 +115,9 @@ Future<String> downloadAndInstall(UpdateInfo u, String token, void Function(doub
 String updateError(Object e) {
   final m = '$e';
   debugPrint('Foyer Home: update failed: $m');
-  if (m.contains('404')) {
-    return "GitHub didn't find the releases. While the repo is private, add a read-only access token below.";
-  }
-  if (m.contains('401') || m.contains('403')) {
-    return 'GitHub turned the request down. Check the access token, or try again in a while.';
+  if (m.contains('404')) return "GitHub didn't find Foyer Home's releases. Try again in a while.";
+  if (m.contains('403') || m.contains('429')) {
+    return 'GitHub is limiting how often this network can ask. Try again in an hour.';
   }
   if (m.contains('SocketException') || m.contains('Failed host lookup')) return 'No internet connection.';
   return m.replaceAll('FormatException: ', '').replaceAll('HttpException: ', '').replaceAll('Exception: ', '');
@@ -165,7 +151,7 @@ class UpdateWatcher {
   Future<String?> check() async {
     if (!prefs.autoUpdateCheck && kUpdate.value == null) return null;
     try {
-      kUpdate.value = await checkForUpdate(kVersion.value, prefs.githubToken);
+      kUpdate.value = await checkForUpdate(kVersion.value);
       return null;
     } catch (e) {
       debugPrint('Foyer Home: update check failed: $e');
