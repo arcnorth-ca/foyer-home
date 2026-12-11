@@ -133,8 +133,8 @@ Foyer Home is under the [MIT License](LICENSE).
 
 - Font: [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans), SIL Open Font License
   ([`fonts/OFL.txt`](fonts/OFL.txt)).
-- Scenery: from Foyer TV, photos by Christian Joudrey, John Fowler and Jonny Gios on
-  [Unsplash](https://unsplash.com/license).
+- Scenery: from Foyer TV, all photos from [Unsplash](https://unsplash.com/license) (the palm beach,
+  starry badlands and mountain lake by Christian Joudrey, John Fowler and Jonny Gios).
 - QR code scanner: [ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded),
   Apache License 2.0 ([`licenses/`](licenses)).
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- Settings → About credits Unsplash for all the scenery photos.
+
 ## 1.5.0
 
 **Foyer Home is open source**, at github.com/arcnorth-ca/foyer-home, under the MIT License.

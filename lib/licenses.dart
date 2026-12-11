@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 const kRepoUrl = 'github.com/arcnorth-ca/foyer-home';
 
 /// Who took the scenery photos.
-const kPhotoCredits = 'Photos by Christian Joudrey, John Fowler and Jonny Gios on Unsplash';
+const kPhotoCredits = 'Photos from Unsplash, including ones by Christian Joudrey, John Fowler and Jonny Gios';
 
 const _mit = '''MIT License
 
@@ -29,6 +29,6 @@ void addLicenses() {
     yield LicenseEntryWithLineBreaks(['Plus Jakarta Sans'], await rootBundle.loadString('fonts/OFL.txt'));
     yield LicenseEntryWithLineBreaks(['ZXing Android Embedded'],
         'Copyright (C) 2012-2022 ZXing authors, Journey Mobile\n\n${await rootBundle.loadString('licenses/Apache-2.0.txt')}');
-    yield const LicenseEntryWithLineBreaks(['Scenery photos'], '$kPhotoCredits, used under the Unsplash License (unsplash.com/license).');
+    yield const LicenseEntryWithLineBreaks(['Scenery photos'], '$kPhotoCredits. Used under the Unsplash License (unsplash.com/license).');
   });
 }
