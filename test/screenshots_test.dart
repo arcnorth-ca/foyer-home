@@ -354,7 +354,7 @@ Future<void> _settle(WidgetTester t) async {
 }
 
 Prefs _prefs(String scene) => Prefs()
-  ..url = 'http://192.168.2.20:8123'
+  ..url = 'http://192.168.1.10:8123'
   ..token = 'sample'
   ..scene = scene
   ..nightDim = false
