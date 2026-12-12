@@ -59,8 +59,8 @@ code{font-size:.92em;background:rgba(127,140,160,.18);padding:1px 6px;border-rad
 .links .get:hover{background:var(--ember-hi)}
 @media (max-width:820px){.links a:not(.get){display:none}}
 
-/* ── the tablet's screen: 16:10, showing the middle of Foyer's 1920 x 1080 canvas ── */
-.stage{position:relative;aspect-ratio:16/10;overflow:hidden;background:#0b1424}
+/* ── the tablet's screen: 5:3 (1333 x 800), showing the middle of Foyer's 1920 x 1080 canvas ── */
+.stage{position:relative;aspect-ratio:5/3;overflow:hidden;background:#0b1424}
 .canvas{position:absolute;top:0;left:50%;height:100%;aspect-ratio:16/9;transform:translateX(-50%);container-type:inline-size}
 .canvas .sky,.canvas .front{position:absolute;left:0;width:100%;pointer-events:none;user-select:none}
 .canvas .sky{top:0;height:100%;object-fit:cover}
@@ -73,7 +73,7 @@ code{font-size:.92em;background:rgba(127,140,160,.18);padding:1px 6px;border-rad
 /* ── hero ── */
 .hero{padding-top:76px;background:radial-gradient(70% 60% at 50% 30%,#1a2f4a,var(--deep) 70%)}
 /* the screen sits in a tablet on the wall: framed, and small enough that the headline shows below it */
-.hero .stage{width:min(calc(100% - 32px),calc((100svh - 76px - 190px)*16/10),1360px);margin:0 auto;border:clamp(8px,1.1vw,16px) solid #05080d;border-radius:clamp(16px,2vw,30px);box-shadow:0 40px 90px -30px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.07)}
+.hero .stage{width:min(calc(100% - 32px),calc((100svh - 76px - 190px)*5/3),1360px);margin:0 auto;border:clamp(8px,1.1vw,16px) solid #05080d;border-radius:clamp(16px,2vw,30px);box-shadow:0 40px 90px -30px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.07)}
 @media (max-width:700px){.hero .stage{width:calc(100% - 24px)}}
 .intro{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(32px,5vw,80px);align-items:end;padding:clamp(44px,6vw,80px) 0 clamp(64px,8vw,104px)}
 .intro h1{font-size:clamp(40px,6.2vw,84px);line-height:1;font-weight:800;letter-spacing:-.035em;margin-bottom:22px}
@@ -92,7 +92,7 @@ code{font-size:.92em;background:rgba(127,140,160,.18);padding:1px 6px;border-rad
 
 /* ── a screenshot in a tablet ── */
 .tab{position:relative;border-radius:clamp(14px,1.6vw,22px);background:#05080d;padding:clamp(7px,1vw,13px);box-shadow:0 2px 0 #1e2a37 inset,0 30px 70px -20px rgba(0,0,0,.6)}
-.tab img{border-radius:clamp(7px,.8vw,11px);width:100%;aspect-ratio:16/10;object-fit:cover}
+.tab img{border-radius:clamp(7px,.8vw,11px);width:100%;height:auto}
 
 /* ── features: rows of a screen and what it does ── */
 .row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center;margin-top:clamp(56px,7vw,96px)}
@@ -218,11 +218,11 @@ footer .line img{width:28px;height:28px;border-radius:8px}
     <h2>Your whole house, a touch away</h2>
     <p class="lede">A tab for each floor, filters for lights, climate, plugs and locks, and a glass card for each room, spread out so a floor fits the screen without scrolling. Tap a light to switch it, slide to dim it.</p>
     <figure style="margin:0">
-      <div class="tab"><img src="img/main-floor.webp" width="1600" height="1000" alt="Foyer Home's controls: floor tabs, filters and a card for each room with its lights, thermostat and plugs"></div>
+      <div class="tab"><img src="img/main-floor.webp" width="1600" height="960" alt="Foyer Home's controls: floor tabs, filters and a card for each room with its lights, thermostat and plugs"></div>
     </figure>
 
     <div class="row">
-      <div class="tab"><img src="img/clock-rain.webp" width="1600" height="1000" loading="lazy" alt="The clock on a mountain lake with rain falling, the forecast down the side and the floors in a glass dock"></div>
+      <div class="tab"><img src="img/clock-rain.webp" width="1600" height="960" loading="lazy" alt="The clock on a mountain lake with rain falling, the forecast down the side and the floors in a glass dock"></div>
       <div>
         <h3>A clock worth leaving on</h3>
         <ul>
@@ -235,7 +235,7 @@ footer .line img{width:28px;height:28px;border-radius:8px}
     </div>
 
     <div class="row flip">
-      <div class="tab"><img src="img/panel-lock.webp" width="1600" height="1000" loading="lazy" alt="The front door's panel: locked, with a schedule to lock it at 11 PM"></div>
+      <div class="tab"><img src="img/panel-lock.webp" width="1600" height="960" loading="lazy" alt="The front door's panel: locked, with a schedule to lock it at 11 PM"></div>
       <div>
         <h3>Hold anything for more</h3>
         <ul>
@@ -247,7 +247,7 @@ footer .line img{width:28px;height:28px;border-radius:8px}
     </div>
 
     <div class="row">
-      <div class="tab"><img src="img/panel-new-schedule.webp" width="1600" height="1000" loading="lazy" alt="A new schedule: the living room thermostat to 21 degrees at 6:30 AM on weekdays"></div>
+      <div class="tab"><img src="img/panel-new-schedule.webp" width="1600" height="960" loading="lazy" alt="A new schedule: the living room thermostat to 21 degrees at 6:30 AM on weekdays"></div>
       <div>
         <h3>Schedules in a few taps</h3>
         <ul>
@@ -258,7 +258,7 @@ footer .line img{width:28px;height:28px;border-radius:8px}
     </div>
 
     <div class="row flip">
-      <div class="tab"><img src="img/pin-unlock.webp" width="1600" height="1000" loading="lazy" alt="A PIN pad asking for the PIN to unlock the front door"></div>
+      <div class="tab"><img src="img/pin-unlock.webp" width="1600" height="960" loading="lazy" alt="A PIN pad asking for the PIN to unlock the front door"></div>
       <div>
         <h3>Made to live on a wall</h3>
         <ul>
@@ -293,7 +293,7 @@ footer .line img{width:28px;height:28px;border-radius:8px}
 
 <section class="band" id="setup">
   <div class="wrap setup">
-    <div class="tab"><img src="img/setup-scan.webp" width="1600" height="1000" loading="lazy" alt="Setup: scan the access token's QR code with the back or front camera"></div>
+    <div class="tab"><img src="img/setup-scan.webp" width="1600" height="960" loading="lazy" alt="Setup: scan the access token's QR code with the back or front camera"></div>
     <div>
       <h2>Set up in two minutes</h2>
       <p class="lede" style="margin-bottom:20px">Type Home Assistant's address, scan the access token's QR code, and the panel builds itself from your house.</p>
