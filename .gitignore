@@ -11,3 +11,6 @@ build/
 key.properties
 local.properties
 *.apk
+
+# the website, built by tools/build_site.py
+site/

@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foyer Home: a calm wall panel for Home Assistant</title>
+<meta name="description" content="A calm wall panel for Home Assistant on an Android tablet: a big clock behind real scenery when nobody's using it, and your whole house a touch away. A tab per floor, schedules, a PIN and updates built in. Free and open source.">
+<meta property="og:title" content="Foyer Home">
+<meta property="og:description" content="A calm wall panel for Home Assistant. A big clock on real scenery, and your house a touch away.">
+<meta property="og:image" content="https://foyerhome.arcnorth.ca/img/clock.webp">
+<meta name="theme-color" content="#102033">
+<link rel="icon" href="icon.png">
+<link rel="preload" href="fonts/jakarta-700.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* Foyer Home's page, the sister of Foyer TV's (foyertv.arcnorth.ca): same palette, same type.
+   The opening is Foyer Home itself: the visitor's own time in the big clock, on the scene for
+   their time of day, placed the way the tablet places it. Colour: dusk blue from the night
+   scenes, mist for the light bands, ember for the buttons. Type: Plus Jakarta Sans. */
+@font-face{font-family:Jakarta;src:url(fonts/jakarta-200.woff2) format('woff2');font-weight:200;font-display:swap}
+@font-face{font-family:Jakarta;src:url(fonts/jakarta-400.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Jakarta;src:url(fonts/jakarta-500.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Jakarta;src:url(fonts/jakarta-600.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Jakarta;src:url(fonts/jakarta-700.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Jakarta;src:url(fonts/jakarta-800.woff2) format('woff2');font-weight:800;font-display:swap}
+:root{
+  --dusk:#102033; --slate:#1b3149; --deep:#0a1626;
+  --mist:#edf1f4; --ink:#16283b; --muted:#5b6b7b; --haze:#a9bccd;
+  --ember:#f3b562; --ember-hi:#ffcb85; --pine:#3d7a62; --lock:#3fbf7f;
+  --glass:rgba(255,255,255,.08); --glass-line:rgba(255,255,255,.16);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--dusk);color:#eef3f7;font:18px/1.6 Jakarta,system-ui,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--ember);outline-offset:3px;border-radius:8px}
+h1,h2,h3{margin:0;text-wrap:balance}
+h2{font-size:clamp(30px,4vw,48px);line-height:1.08;font-weight:800;letter-spacing:-.02em;margin-bottom:14px}
+h3{font-size:22px;line-height:1.25;font-weight:700;margin-bottom:8px}
+p{margin:0 0 14px}
+code{font-size:.92em;background:rgba(127,140,160,.18);padding:1px 6px;border-radius:6px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(24px,env(safe-area-inset-left))}
+.band{padding:clamp(64px,9vw,120px) 0}
+.lede{font-size:clamp(18px,1.6vw,21px);color:var(--haze);max-width:60ch;margin-bottom:36px}
+.mist{background:var(--mist);color:var(--ink)}
+.mist .lede{color:var(--muted)}
+.deep{background:var(--deep)}
+
+/* ── nav ── */
+.nav{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px max(20px,4vw);transition:background .25s,border-color .25s;border-bottom:1px solid transparent}
+.nav.solid{background:rgba(10,22,38,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:var(--glass-line)}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;font-size:19px;letter-spacing:-.01em;white-space:nowrap}
+.brand img{width:34px;height:34px;border-radius:9px}
+.links{display:flex;align-items:center;gap:2px}
+.links a{text-decoration:none;font-size:15px;font-weight:500;padding:9px 13px;border-radius:999px;color:#dce6ee}
+.links a:hover{background:var(--glass)}
+.links .get{background:var(--ember);color:#2a1a05;font-weight:700;margin-left:8px}
+.links .get:hover{background:var(--ember-hi)}
+@media (max-width:820px){.links a:not(.get){display:none}}
+
+/* ── the tablet's screen: 16:10, showing the middle of Foyer's 1920 x 1080 canvas ── */
+.stage{position:relative;aspect-ratio:16/10;overflow:hidden;background:#0b1424}
+.canvas{position:absolute;top:0;left:50%;height:100%;aspect-ratio:16/9;transform:translateX(-50%);container-type:inline-size}
+.canvas .sky,.canvas .front{position:absolute;left:0;width:100%;pointer-events:none;user-select:none}
+.canvas .sky{top:0;height:100%;object-fit:cover}
+.canvas .front{height:38.889%} /* 420 of 1080 */
+.canvas .date,.canvas .time{position:absolute;left:0;right:0;text-align:center;line-height:1;margin:0;white-space:nowrap;color:rgba(255,255,255,.96)}
+.canvas .date{font-weight:600}
+.canvas .time{font-weight:700}
+.canvas .name{position:absolute;right:5.5cqw;bottom:2.2cqw;font-size:1.25cqw;font-weight:500;color:rgba(255,255,255,.8);text-shadow:0 1px 8px rgba(0,0,0,.6)}
+
+/* ── hero ── */
+.hero{padding-top:76px;background:radial-gradient(70% 60% at 50% 30%,#1a2f4a,var(--deep) 70%)}
+/* the screen sits in a tablet on the wall: framed, and small enough that the headline shows below it */
+.hero .stage{width:min(calc(100% - 32px),calc((100svh - 76px - 190px)*16/10),1360px);margin:0 auto;border:clamp(8px,1.1vw,16px) solid #05080d;border-radius:clamp(16px,2vw,30px);box-shadow:0 40px 90px -30px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.07)}
+@media (max-width:700px){.hero .stage{width:calc(100% - 24px)}}
+.intro{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(32px,5vw,80px);align-items:end;padding:clamp(44px,6vw,80px) 0 clamp(64px,8vw,104px)}
+.intro h1{font-size:clamp(40px,6.2vw,84px);line-height:1;font-weight:800;letter-spacing:-.035em;margin-bottom:22px}
+.intro .lede{margin-bottom:30px}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:15px 24px;border-radius:999px;font-weight:700;font-size:17px;text-decoration:none;border:1.5px solid var(--glass-line);background:var(--glass)}
+.btn:hover{background:rgba(255,255,255,.14)}
+.btn.primary{background:var(--ember);border-color:var(--ember);color:#2a1a05}
+.btn.primary:hover{background:var(--ember-hi)}
+.btn svg{width:20px;height:20px;flex:none}
+.works{border-left:1.5px solid var(--glass-line);padding-left:clamp(20px,3vw,36px)}
+.works p{color:var(--haze);font-size:16px;margin-bottom:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+.chips li{padding:8px 14px;border-radius:12px;background:var(--glass);border:1px solid var(--glass-line);font-weight:600;font-size:15px}
+@media (max-width:860px){.intro{grid-template-columns:1fr}.works{border-left:0;padding-left:0;border-top:1.5px solid var(--glass-line);padding-top:24px}}
+
+/* ── a screenshot in a tablet ── */
+.tab{position:relative;border-radius:clamp(14px,1.6vw,22px);background:#05080d;padding:clamp(7px,1vw,13px);box-shadow:0 2px 0 #1e2a37 inset,0 30px 70px -20px rgba(0,0,0,.6)}
+.tab img{border-radius:clamp(7px,.8vw,11px);width:100%;aspect-ratio:16/10;object-fit:cover}
+
+/* ── features: rows of a screen and what it does ── */
+.row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center;margin-top:clamp(56px,7vw,96px)}
+.row.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+.row.flip .tab{order:2}
+.row ul{margin:0;padding-left:20px;color:var(--haze)}
+.row li{margin-bottom:8px}
+.row li b{color:#fff;font-weight:700}
+@media (max-width:860px){.row,.row.flip{grid-template-columns:1fr}.row.flip .tab{order:0}}
+.little{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px 48px;margin-top:clamp(64px,8vw,104px);padding-top:clamp(40px,5vw,56px);border-top:1px solid var(--glass-line)}
+.little h3{font-size:19px}
+.little p{color:var(--haze);font-size:16px;margin:0}
+
+/* ── scenes: a day, sunrise to night ── */
+.day{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;margin-top:22px;padding-top:30px}
+.day::before{content:"";position:absolute;left:0;right:0;top:9px;height:6px;border-radius:6px;background:linear-gradient(90deg,#f6c89a,#bfe0f2 30%,#8fc3ea 50%,#f3b562 72%,#5b4a86 86%,#14203b)}
+.scene{appearance:none;border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer;text-align:left}
+.scene img{border-radius:10px;aspect-ratio:16/9;object-fit:cover;width:100%;outline:2px solid transparent;outline-offset:3px;transition:outline-color .15s}
+.scene[aria-pressed=true] img{outline-color:var(--ember)}
+.scene:hover img{outline-color:rgba(243,181,98,.5)}
+.scene span{display:block;font-size:13px;font-weight:600;margin-top:8px;line-height:1.3}
+.scene small{display:block;font-size:12px;color:var(--haze);font-weight:400}
+@media (max-width:760px){.day{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:18px}}
+.scenes .stage{border-radius:14px;margin-top:8px}
+
+/* ── setup ── */
+.setup{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(28px,5vw,64px);align-items:center}
+.setup ul{list-style:none;margin:0;padding:0}
+.setup li{padding:12px 0;border-bottom:1px solid var(--glass-line);color:var(--haze);font-size:17px}
+.setup li b{color:#fff;display:block;font-size:18px}
+@media (max-width:860px){.setup{grid-template-columns:1fr}}
+
+/* ── install ── */
+.steps{list-style:none;counter-reset:s;margin:0;padding:0;display:grid;gap:22px;max-width:820px}
+.steps>li{counter-increment:s;display:grid;grid-template-columns:56px minmax(0,1fr);gap:20px;align-items:start;background:#fff;border-radius:20px;padding:26px 28px;box-shadow:0 1px 0 #d9e1e8}
+.steps>li::before{content:counter(s);width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff;font-weight:800;font-size:22px}
+.steps h3{margin-top:12px}
+.steps p{color:var(--muted);margin:0 0 10px}
+.steps p:last-child{margin-bottom:0}
+.steps .btn{margin:6px 0 12px}
+.copy{appearance:none;border:1.5px solid #cdd6de;background:#fff;color:var(--ink);font:600 15px Jakarta,sans-serif;padding:9px 16px;border-radius:999px;cursor:pointer}
+.copy:hover{border-color:var(--ink)}
+.small{font-size:14px;color:var(--muted);word-break:break-word}
+.fit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:clamp(56px,7vw,88px);border-top:2px solid var(--ink)}
+.fit div{padding:22px 24px 6px 0}
+.fit div+div{padding-left:24px;border-left:1px solid #d3dbe2}
+.fit h3{display:flex;align-items:center;gap:10px;font-size:19px}
+.fit h3 i{width:12px;height:12px;border-radius:50%;flex:none}
+.fit p{color:var(--muted);font-size:16px}
+@media (max-width:600px){.steps>li{grid-template-columns:1fr;gap:6px;padding:22px 20px}.steps>li::before{width:44px;height:44px;font-size:18px}}
+@media (max-width:760px){.fit{grid-template-columns:1fr}.fit div+div{padding-left:0;border-left:0;border-top:1px solid #d3dbe2}}
+.sister{margin-top:clamp(48px,6vw,72px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center;padding:30px 32px;border-radius:20px;background:var(--ink);color:#fff}
+.sister p{color:var(--haze);margin:0}
+@media (max-width:760px){.sister{grid-template-columns:1fr}}
+
+/* ── what's new ── */
+.news{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:40px}
+.news article h3{font-size:28px;font-weight:200;letter-spacing:-.01em;margin-bottom:4px}
+.news article h4{font-size:15px;font-weight:700;color:var(--ember);margin:14px 0 6px}
+.news ul{margin:0;padding-left:18px;color:var(--haze);font-size:16px}
+.news li{margin-bottom:8px}
+.news li b{color:#fff}
+.news p{color:var(--haze);font-size:16px}
+
+/* ── questions ── */
+.faq{max-width:820px}
+.faq details{border-bottom:1px solid #d3dbe2}
+.faq summary{cursor:pointer;list-style:none;padding:20px 40px 20px 0;font-weight:700;font-size:19px;position:relative}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"";position:absolute;right:8px;top:50%;width:10px;height:10px;border:solid var(--ink);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg);transition:transform .2s}
+.faq details[open] summary::after{transform:translateY(-30%) rotate(-135deg)}
+.faq details p{color:var(--muted);margin:0 0 20px}
+
+footer{padding:56px 0 64px;background:var(--deep);color:var(--haze);font-size:14px}
+footer .wrap{display:grid;gap:10px}
+footer a{color:#dbe6ef}
+footer .line{display:flex;align-items:center;gap:12px;font-weight:700;color:#fff;font-size:16px;margin-bottom:8px}
+footer .line img{width:28px;height:28px;border-radius:8px}
+
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="nav" id="nav">
+  <a class="brand" href="#top"><img src="icon.png" alt="">Foyer Home</a>
+  <nav class="links" aria-label="Sections">
+    <a href="#features">What you get</a>
+    <a href="#scenes">Scenes</a>
+    <a href="#setup">Setup</a>
+    <a href="#faq">Questions</a>
+    <a class="get" href="#install">Get Foyer Home</a>
+  </nav>
+</header>
+
+<main id="top">
+<section class="hero" aria-label="Foyer Home">
+  <div class="stage" id="hero-stage" role="img" aria-label="Foyer Home on a wall tablet: a big clock showing the time where you are, behind real scenery"></div>
+  <div class="wrap">
+    <div class="intro">
+      <div>
+        <h1>A calm wall panel for your home.</h1>
+        <p class="lede">Foyer Home turns an Android tablet into a panel for Home Assistant. When nobody's using it, it's a clock on a photo, with the time tucked behind the mountains. Touch it and the whole house is there: a tab for each floor and a card for each room.</p>
+        <div class="cta">
+          <a class="btn primary" href="#install">Put it on your tablet</a>
+          <a class="btn" href="https://github.com/arcnorth-ca/foyer-home">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+            See the code on GitHub</a>
+        </div>
+      </div>
+      <div class="works">
+        <p>It works with what Home Assistant already knows: your floors, rooms and devices show up by themselves.</p>
+        <ul class="chips">
+          <li>Lights</li><li>Dimmers</li><li>Colour bulbs</li><li>Thermostats</li><li>Plugs</li><li>Locks</li><li>Weather</li><li>Hilo</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="features">
+  <div class="wrap">
+    <h2>This is what you see when you touch it</h2>
+    <p class="lede">A tab for each floor, filters for lights, climate, plugs and locks, and a glass card for each room, spread out so a floor fits the screen without scrolling. Tap a light to switch it, slide to dim it.</p>
+    <figure style="margin:0">
+      <div class="tab"><img src="img/main-floor.webp" width="1600" height="1000" alt="Foyer Home's controls: floor tabs, filters and a card for each room with its lights, thermostat and plugs"></div>
+    </figure>
+
+    <div class="row">
+      <div class="tab"><img src="img/clock-rain.webp" width="1600" height="1000" loading="lazy" alt="The clock on a mountain lake with rain falling, the forecast down the side and the floors in a glass dock"></div>
+      <div>
+        <h3>A clock worth leaving on</h3>
+        <ul>
+          <li><b>Scenery that follows the sun</b>, with the clock placed on each photo so the peaks tuck just in front of the digits.</li>
+          <li><b>The weather on the scenery:</b> rain, storms, snow and mist when it's doing that outside.</li>
+          <li>A greeting with the weather and the forecast, the temperature inside, how many lights are on and the tablet's battery.</li>
+          <li><b>A badge for each lock:</b> green when it's locked, red when it isn't. Tap it to lock or unlock.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="row flip">
+      <div class="tab"><img src="img/panel-lock.webp" width="1600" height="1000" loading="lazy" alt="The front door's panel: locked, with a schedule to lock it at 11 PM"></div>
+      <div>
+        <h3>Hold anything for more</h3>
+        <ul>
+          <li><b>Its own panel</b> slides in: the controls, its schedules, and a way to rename it or hide it.</li>
+          <li>A light's panel has its brightness and colour, a thermostat's its temperature, and holding the lock badge opens the door's.</li>
+          <li>New lights and rooms in Home Assistant show up on the panel by themselves.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="tab"><img src="img/panel-new-schedule.webp" width="1600" height="1000" loading="lazy" alt="A new schedule: the living room thermostat to 21 degrees at 6:30 AM on weekdays"></div>
+      <div>
+        <h3>Schedules in a few taps</h3>
+        <ul>
+          <li><b>When, which days, then what:</b> lights on at 7:00 on weekdays, the thermostat to 21° at 6:30, the door locked at 11 PM.</li>
+          <li><b>Saved in Home Assistant</b> as ordinary automations, so they keep running when the tablet is off, and you can still edit them there.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="row flip">
+      <div class="tab"><img src="img/pin-unlock.webp" width="1600" height="1000" loading="lazy" alt="A PIN pad asking for the PIN to unlock the front door"></div>
+      <div>
+        <h3>Made to live on a wall</h3>
+        <ul>
+          <li><b>A PIN</b> for unlocking doors, opening Settings and changing schedules, if you want one. Locking never asks.</li>
+          <li><b>Full screen and always on</b>, back to the clock after a while untouched, and dimmer at night.</li>
+          <li>As the tablet's <b>home screen</b>, it's always what's showing, even after a restart or an update.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="little">
+      <div><h3>Holidays</h3><p>Christmas lights, hearts for Valentine's Day, shamrocks, Easter, Halloween and the New Year, by themselves.</p></div>
+      <div><h3>Landscape or portrait</h3><p>It turns with the tablet, and the clock fits either way.</p></div>
+      <div><h3>Updates by themselves</h3><p>A note shows on the clock when there's a new version, and one tap installs it.</p></div>
+      <div><h3>Nothing left out</h3><p>Lights, plugs and locks without a room in Home Assistant still show, in a room of their own.</p></div>
+      <div><h3>Keeps the tablet healthy</h3><p>Its battery goes to Home Assistant, for a smart plug that keeps it between 20% and 80%.</p></div>
+      <div><h3>Hydro-Québec Hilo</h3><p>Challenges show as a banner above the floors, with when pre-heating starts.</p></div>
+      <div><h3>Help in one tap</h3><p>Report a problem puts together what's needed to sort it out, without your token or address.</p></div>
+      <div><h3>Knows why it stopped</h3><p>If it ever crashes, Settings shows when and why, so it can be fixed.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band deep scenes" id="scenes">
+  <div class="wrap">
+    <h2>Eight scenes that follow the sun</h2>
+    <p class="lede">The same scenery as Foyer TV, with each clock placed so the scenery only tucks a little into the digits, and the skies toned down behind it so the time reads from across the room. Pick one to see it with your time.</p>
+    <div class="stage" id="scene-stage" role="img" aria-label="The scene you picked, with your time"></div>
+    <div class="day" id="day" role="group" aria-label="Scenes through the day">{{SCENE_BUTTONS}}</div>
+  </div>
+</section>
+
+<section class="band" id="setup">
+  <div class="wrap setup">
+    <div class="tab"><img src="img/setup-scan.webp" width="1600" height="1000" loading="lazy" alt="Setup: scan the access token's QR code with the back or front camera"></div>
+    <div>
+      <h2>Set up in two minutes</h2>
+      <p class="lede" style="margin-bottom:20px">Type Home Assistant's address, scan the access token's QR code, and the panel builds itself from your house.</p>
+      <ul>
+        <li><b>No typing the token</b>Scan the QR code Home Assistant shows when you make it, with the back camera or the front one.</li>
+        <li><b>Floors become tabs</b>Give your floors a level in Home Assistant and they line up top to bottom.</li>
+        <li><b>Your names, your way</b>Rename or hide anything right on the panel. Home Assistant isn't changed.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band mist" id="install">
+  <div class="wrap">
+    <h2>Put it on your tablet</h2>
+    <p class="lede">Foyer Home isn't in the Play Store. It comes straight from its GitHub page, free, and setup takes a few minutes.</p>
+    <ol class="steps">
+      <li>
+        <div>
+          <h3>Make an access token</h3>
+          <p>In Home Assistant, click your name at the bottom left, then <b>Security → Long-lived access tokens → Create token</b>. Keep it open: it shows a QR code you'll scan in a minute.</p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Download Foyer Home on the tablet</h3>
+          <p>On the tablet, open <b>foyerhome.arcnorth.ca</b> and tap:</p>
+          <a class="btn primary" href="https://github.com/arcnorth-ca/foyer-home/releases/latest/download/FoyerHome.apk">Download for Android</a>
+          <p>Open the download and choose <b>Install</b>. Say yes when Android asks to let the browser install apps.</p>
+          <p class="small">Or type the full link: <span style="display:block;margin:2px 0 8px">github.com/arcnorth-ca/foyer-home/releases/latest/download/FoyerHome.apk</span> <button class="copy" type="button" data-copy="https://github.com/arcnorth-ca/foyer-home/releases/latest/download/FoyerHome.apk">Copy link</button></p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Connect it to Home Assistant</h3>
+          <p>Open Foyer Home, tap <b>Let's start</b> and type Home Assistant's address, the one you use in a browser at home, like <code>http://192.168.1.10:8123</code>. Then tap <b>Scan QR code</b> and scan the token, or paste it.</p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Make it the home screen</h3>
+          <p>Hold the gear, then <b>Settings → Tablet → Make Foyer Home the home screen</b>, and pick Foyer Home. Android then opens it by itself after a restart, an update or a crash.</p>
+        </div>
+      </li>
+    </ol>
+
+    <div class="fit">
+      <div><h3><i style="background:var(--pine)"></i>A tablet</h3><p>Any Android tablet with Android 8 or newer. It's made for a 10" one on the wall, landscape or portrait.</p></div>
+      <div><h3><i style="background:var(--ember)"></i>Home Assistant</h3><p>On your network, or reachable from it. Any weather integration adds the forecast and the weather on the scenery.</p></div>
+      <div><h3><i style="background:#5b7bd6"></i>An access token</h3><p>To save schedules from the panel, make the token as an administrator. Everything else works with any user's token.</p></div>
+    </div>
+
+    <div class="sister">
+      <div>
+        <h3>Foyer TV</h3>
+        <p>The same calm look for the TV: an ad-free home screen for Google TV and Fire TV, with your apps, the clock behind the scenery and your team's score.</p>
+      </div>
+      <a class="btn primary" href="https://foyertv.arcnorth.ca">See Foyer TV</a>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="new">
+  <div class="wrap">
+    <h2>What's new</h2>
+    <p class="lede">Foyer Home {{VERSION}} is the newest version. Your tablet offers each update by itself.</p>
+    <div class="news">{{WHATSNEW}}</div>
+    <p style="margin-top:36px"><a class="btn" href="https://github.com/arcnorth-ca/foyer-home/blob/dev/CHANGELOG.md">Every update so far</a></p>
+  </div>
+</section>
+
+<section class="band mist" id="faq">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <div class="faq">
+      <details><summary>Does it replace my Home Assistant dashboards?</summary><p>No. It reads your floors, rooms and devices and controls them, and leaves your dashboards alone. Names you change and things you hide on the panel only change the panel. Schedules are saved as ordinary automations, which you can see and edit in Home Assistant.</p></details>
+      <details><summary>Do I need Home Assistant Cloud?</summary><p>No. The tablet talks to Home Assistant directly on your network. A remote https address works too.</p></details>
+      <details><summary>Which devices show up?</summary><p>Lights (with dimming and colour), thermostats, plugs and switches, and locks, from every room. The weather and Hydro-Québec Hilo challenges show on the clock.</p></details>
+      <details><summary>Does Foyer Home collect anything about me?</summary><p>No. It talks to your Home Assistant, and to GitHub to check for new versions. There are no ads, no tracking and no account. Your address and token stay on the tablet.</p></details>
+      <details><summary>Which tablet should I get?</summary><p>Any Android tablet with Android 8 or newer. A 10" one with a wall mount and a charger nearby is ideal.</p></details>
+      <details><summary>Something looks wrong. What do I do?</summary><p>On the panel, open Settings → About → Report a problem, tap Copy, and paste it into a <a href="https://github.com/arcnorth-ca/foyer-home/issues/new/choose">new issue on GitHub</a> with what you saw. It leaves out your token and any remote address.</p></details>
+      <details><summary>Is it really free?</summary><p>Yes, and open source under the MIT License.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="line"><img src="icon.png" alt="">Foyer Home {{VERSION}}</div>
+    <div>Open source under the <a href="https://github.com/arcnorth-ca/foyer-home/blob/dev/LICENSE">MIT License</a>. <a href="https://github.com/arcnorth-ca/foyer-home">Code and releases on GitHub</a>. Part of <a href="https://arcnorth.ca">ArcNorth</a>, with <a href="https://foyertv.arcnorth.ca">Foyer TV</a>.</div>
+    <div>Scenery photos from Unsplash, including ones by Christian Joudrey, John Fowler and Jonny Gios. Set in Plus Jakarta Sans (SIL Open Font License).</div>
+    <div>Foyer Home isn't made by or affiliated with Home Assistant, Nabu Casa or Hydro-Québec.</div>
+  </div>
+</footer>
+
+<script>
+// The scenes, with where the clock goes on Foyer's 1920 x 1080 canvas: the bottom of the digits
+// (baseline), the clock's size, and the cut-out strip in front (front), as the tablet places them
+// on a 16:10 screen (lib/scenes.dart).
+const SCENES = {{SCENES_JSON}};
+const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const W = 1920, H = 1080;
+const cq = px => (px / W * 100) + 'cqw';
+const pc = px => (px / H * 100) + '%';
+
+// where a line of Jakarta puts its baseline, per point of size, with line-height 1
+// (the font's own ascent and descent, as the browser lays it out)
+const baseRatio = {};
+function ratio(weight) {
+  if (baseRatio[weight]) return baseRatio[weight];
+  const c = document.createElement('canvas').getContext('2d');
+  c.font = weight + ' 100px Jakarta';
+  const m = c.measureText('0');
+  const a = (m.fontBoundingBoxAscent || 93) / 100, d = (m.fontBoundingBoxDescent || 26) / 100;
+  return (baseRatio[weight] = (1 + a - d) / 2);
+}
+
+// what the tablet would show now: "follow the sun", by the hour here
+function sceneForNow(h) {
+  for (const s of SCENES) if (h >= s.from && h < s.to) return s.key;
+  return 'starlake';
+}
+
+function paint(stage, key) {
+  const s = SCENES.find(x => x.key === key) || SCENES[0];
+  stage.innerHTML = '';
+  const canvas = document.createElement('div');
+  canvas.className = 'canvas';
+  stage.append(canvas);
+  const add = (tag, cls, props) => { const e = document.createElement(tag); e.className = cls; Object.assign(e, props); canvas.append(e); return e; };
+  add('img', 'sky', { src: 'scenes/' + s.key + '.webp', alt: '', decoding: 'async' });
+  const k = s.size / 400, kd = Math.min(Math.max(k, 0.7), 1);
+  // the date: 50 at full size, 28 above the digits (which are 0.7725 of the size tall)
+  const ds = 50 * kd, dateTop = s.baseline - (0.7725 * s.size + 78 * kd);
+  const date = add('p', 'date', {});
+  date.style.fontSize = cq(ds);
+  date.style.top = pc(dateTop + 0.912 * ds - ratio(600) * ds);
+  date.style.textShadow = `0 ${cq(2 * kd)} ${cq(2 * (16 * kd * .577 + .5))} rgba(0,0,0,.43)`;
+  // the time: its digits sit on the baseline; a tight shadow for the edges and a wide soft one
+  const time = add('p', 'time', {});
+  time.style.fontSize = cq(s.size);
+  time.style.top = pc(s.baseline - ratio(700) * s.size);
+  time.style.textShadow = `0 ${cq(2 * k)} ${cq(2 * (6 * k * .577 + .5))} rgba(0,0,0,.235),0 ${cq(8 * k)} ${cq(2 * (48 * k * .577 + .5))} rgba(0,0,0,.31)`;
+  if (s.front != null) {
+    const f = add('img', 'front', { src: 'scenes/' + s.key + '-front.webp', alt: '', decoding: 'async' });
+    f.style.top = pc(s.front);
+  }
+  add('span', 'name', { textContent: s.name });
+  stage.dataset.scene = s.key;
+  tick();
+}
+
+function tick() {
+  const d = new Date();
+  const h = d.getHours() % 12 || 12;
+  const t = h + ':' + String(d.getMinutes()).padStart(2, '0');
+  const ds = DAYS[d.getDay()] + ', ' + MONTHS[d.getMonth()] + ' ' + d.getDate();
+  for (const e of document.querySelectorAll('.canvas .time')) e.textContent = t;
+  for (const e of document.querySelectorAll('.canvas .date')) e.textContent = ds;
+}
+
+const hero = document.getElementById('hero-stage');
+const picked = document.getElementById('scene-stage');
+const now = sceneForNow(new Date().getHours());
+function press(key) {
+  for (const b of document.querySelectorAll('.scene')) b.setAttribute('aria-pressed', String(b.dataset.key === key));
+}
+// placed once Jakarta has loaded (its measurements place the digits)
+Promise.all([document.fonts.load('700 100px Jakarta'), document.fonts.load('600 100px Jakarta')]).catch(() => {}).then(() => {
+  paint(hero, now);
+  paint(picked, now);
+  press(now);
+});
+document.getElementById('day').addEventListener('click', e => {
+  const b = e.target.closest('.scene');
+  if (!b) return;
+  paint(picked, b.dataset.key);
+  press(b.dataset.key);
+});
+setTimeout(function again() { tick(); setTimeout(again, 60000 - Date.now() % 60000 + 50); }, 60000 - Date.now() % 60000 + 50);
+
+// the bar along the top gets its glass once the page scrolls past the screen
+const nav = document.getElementById('nav');
+const solid = () => nav.classList.toggle('solid', window.scrollY > 40);
+addEventListener('scroll', solid, { passive: true });
+solid();
+
+for (const b of document.querySelectorAll('.copy')) {
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; }
+    catch { b.textContent = 'Select the link above'; }
+    setTimeout(() => { b.textContent = 'Copy link'; }, 2000);
+  });
+}
+</script>
+</body>
+</html>

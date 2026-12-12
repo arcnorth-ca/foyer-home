@@ -11,6 +11,8 @@ name: Foyer Home
 on:
   push:
     branches: ['**']
+    # the website alone doesn't need an app build (site.yml builds it)
+    paths-ignore: [site-src/**, tools/build_site.py, .github/workflows/site.yml]
   release:
     types: [published]
   workflow_dispatch:

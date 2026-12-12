@@ -7,6 +7,8 @@ iPhone's lock screen. Touch it and your house is there: a tab per floor, a card 
 It's the sister app of [Foyer TV](https://github.com/arcnorth-ca/Foyer), and has the same scenery,
 frosted glass and Plus Jakarta Sans.
 
+**Website: [foyerhome.arcnorth.ca](https://foyerhome.arcnorth.ca)**
+
 ![The clock](docs/screenshots/clock.jpg)
 
 | | |
@@ -125,6 +127,7 @@ your own builds the same way every time, see [`tools/setup-ci.sh`](tools/setup-c
 | `lib/settings.dart`, `lib/setup.dart` | Settings and the first-run setup |
 | `lib/update.dart` | updates from GitHub releases |
 | `lib/report.dart`, `lib/stops.dart` | Report a problem, and why the app last stopped |
+| `site-src/`, `tools/build_site.py` | the website, foyerhome.arcnorth.ca (`.github/workflows/site.yml` publishes it) |
 | `android/` | the Android side (`MainActivity.kt`) and the manifest |
 
 ## Credits and license
